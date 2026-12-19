@@ -27,6 +27,7 @@ namespace ICTCKey
         private readonly Button review = MainWindow.ButtonFor("Kiểm tra", true);
         private readonly Button copy   = MainWindow.ButtonFor("Sao chép văn bản");
         private readonly Button clear  = MainWindow.ButtonFor("Xóa");
+        private readonly StatsBar statsBar = new StatsBar();
 
         public ReviewPanel()
         {
@@ -70,8 +71,8 @@ namespace ICTCKey
             leftBox.Controls.Add(leftLayout);
             split.Controls.Add(leftBox, 0, 0);
 
-            // Cột phải: label + list + detail + apply
-            var rightLayout = MainWindow.Rows(0, -1, 80, 0);
+            // Cột phải: label + list + stats + detail + apply
+            var rightLayout = MainWindow.Rows(0, -1, 50, 80, 0);
             rightLayout.Padding = new Padding(10, 0, 0, 0);
             Theme.Track(rightLayout, Role.Page);
 
@@ -89,12 +90,17 @@ namespace ICTCKey
             resultsBox.Controls.Add(results);
             rightLayout.Controls.Add(resultsBox, 0, 1);
 
+            // Bar chart thống kê
+            statsBar.Dock = DockStyle.Fill;
+            statsBar.Margin = new Padding(0, 4, 0, 4);
+            rightLayout.Controls.Add(statsBar, 0, 2);
+
             var detailBox = new SurfaceBox { Dock = DockStyle.Fill, Padding = new Padding(2) };
             Theme.Track(detailBox, Role.Surface);
             detailBox.Controls.Add(detail);
-            rightLayout.Controls.Add(detailBox, 0, 2);
+            rightLayout.Controls.Add(detailBox, 0, 3);
 
-            rightLayout.Controls.Add(MainWindow.Bar(apply), 0, 3);
+            rightLayout.Controls.Add(MainWindow.Bar(apply), 0, 4);
             split.Controls.Add(rightLayout, 1, 0);
             page.Controls.Add(split, 0, 1);
 
@@ -139,27 +145,24 @@ namespace ICTCKey
                 string label = item.Group == "Dấu câu" || item.Group == "Khoảng trắng"
                     ? item.Reason : item.Original + " → " + item.Replacement;
                 var lv = new ListViewItem(new[] { item.Group, label }) { Tag = item };
-                // Màu theo nhóm
                 switch (item.Group)
                 {
                     case "Chính tả":
-                        lv.ForeColor = Theme.Dark ? Color.FromArgb(255, 120, 120) : Color.FromArgb(180, 30, 30);
-                        break;
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(255, 120, 120) : Color.FromArgb(180, 30, 30); break;
                     case "Diễn đạt":
-                        lv.ForeColor = Theme.Dark ? Color.FromArgb(100, 180, 255) : Color.FromArgb(0, 80, 180);
-                        break;
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(100, 180, 255) : Color.FromArgb(0, 80, 180); break;
                     case "Từ lặp":
-                        lv.ForeColor = Theme.Dark ? Color.FromArgb(255, 190, 80) : Color.FromArgb(140, 90, 0);
-                        break;
-                    case "Dấu câu":
-                    case "Khoảng trắng":
-                        lv.ForeColor = Theme.Dark ? Color.FromArgb(140, 200, 140) : Color.FromArgb(30, 120, 50);
-                        break;
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(255, 190, 80) : Color.FromArgb(140, 90, 0); break;
+                    case "Dấu câu": case "Khoảng trắng":
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(140, 200, 140) : Color.FromArgb(30, 120, 50); break;
+                    case "Viết tắt":
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(200, 160, 255) : Color.FromArgb(100, 30, 180); break;
                 }
                 results.Items.Add(lv);
             }
             if (results.Items.Count > 0) results.Items[0].Selected = true;
             results.EndUpdate();
+            statsBar.SetData(suggestions);
             ShowSuggestion();
             status.Text = suggestions.Count > 0
                 ? String.Format("Có {0} gợi ý. Chọn từng mục để xem và áp dụng.", suggestions.Count)
@@ -195,6 +198,74 @@ namespace ICTCKey
             catch (System.Runtime.InteropServices.ExternalException)
             {
                 status.Text = "Clipboard đang bận.";
+            }
+        }
+    }
+
+    // Bar chart nhỏ hiển thị số lỗi theo nhóm sau khi Kiểm tra.
+    internal sealed class StatsBar : Control
+    {
+        private static readonly string[] Groups = { "Chính tả", "Diễn đạt", "Từ lặp", "Viết tắt", "Dấu câu", "Khoảng trắng" };
+        private static readonly Color[] GroupColors =
+        {
+            Color.FromArgb(220, 60, 60),   // đỏ - Chính tả
+            Color.FromArgb(50, 120, 220),  // xanh dương - Diễn đạt
+            Color.FromArgb(210, 140, 20),  // vàng - Từ lặp
+            Color.FromArgb(130, 60, 200),  // tím - Viết tắt
+            Color.FromArgb(50, 160, 80),   // xanh lá - Dấu câu
+            Color.FromArgb(100, 160, 180), // xanh cyan - Khoảng trắng
+        };
+        private int[] counts = new int[Groups.Length];
+        private int total;
+
+        public StatsBar() { DoubleBuffered = true; Theme.Changed += (s, e) => Invalidate(); }
+
+        public void SetData(System.Collections.Generic.List<TextSuggestion> suggestions)
+        {
+            counts = new int[Groups.Length];
+            total = suggestions.Count;
+            foreach (var s in suggestions)
+            {
+                int idx = Array.IndexOf(Groups, s.Group);
+                if (idx >= 0) counts[idx]++;
+            }
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Theme.Page);
+            if (total == 0) return;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int barH = Math.Min(12, (Height - 4) / 2);
+            int y = (Height - barH) / 2;
+            int maxW = Width - 4;
+            int x = 2;
+            // Vẽ từng segment theo tỷ lệ
+            for (int i = 0; i < Groups.Length; i++)
+            {
+                if (counts[i] == 0) continue;
+                int w = Math.Max(2, (int)((double)counts[i] / total * maxW));
+                using (var path = Theme.Round(new Rectangle(x, y, w - 1, barH), 3))
+                using (var br = new SolidBrush(GroupColors[i]))
+                    g.FillPath(br, path);
+                x += w;
+            }
+            // Legend nhỏ bên dưới
+            int lx = 2, ly = y + barH + 4;
+            using (var font = Theme.Font(8f))
+            {
+                for (int i = 0; i < Groups.Length; i++)
+                {
+                    if (counts[i] == 0) continue;
+                    string label = Groups[i].Substring(0, Math.Min(5, Groups[i].Length)) + " " + counts[i];
+                    int lw = TextRenderer.MeasureText(label, font).Width + 14;
+                    if (lx + lw > Width) break;
+                    g.FillRectangle(new SolidBrush(GroupColors[i]), lx, ly + 2, 8, 8);
+                    TextRenderer.DrawText(g, label, font, new Point(lx + 10, ly), Theme.Ink);
+                    lx += lw + 6;
+                }
             }
         }
     }

@@ -541,6 +541,9 @@ namespace ICTCKey
         {
             var page = Rows(0, 0, -1);
             search.AccessibleName = "Tìm mẫu";
+            // AutoComplete: gợi ý tên mẫu và mã khi gõ
+            search.AutoCompleteMode   = AutoCompleteMode.SuggestAppend;
+            search.AutoCompleteSource = AutoCompleteSource.CustomSource;
             scope.DropDownStyle = ComboBoxStyle.DropDownList;
             scope.Width = TextRenderer.MeasureText("Tất cả nguồn", Font).Width + SystemInformation.VerticalScrollBarWidth + 14;
             scope.AccessibleName = "Nguồn mẫu";
@@ -713,6 +716,14 @@ namespace ICTCKey
             }
             if (snippets.SelectedItems.Count == 0 && snippets.Items.Count > 0) snippets.Items[0].Selected = true;
             snippets.EndUpdate();
+            // Cập nhật AutoComplete từ danh sách hiện tại
+            var ac = new AutoCompleteStringCollection();
+            foreach (ListViewItem lv in snippets.Items)
+            {
+                ac.Add(lv.Text); // tên mẫu
+                if (!string.IsNullOrEmpty(lv.SubItems[1].Text)) ac.Add(lv.SubItems[1].Text); // mã
+            }
+            search.AutoCompleteCustomSource = ac;
             UpdatePreview();
         }
 
