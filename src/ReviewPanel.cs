@@ -27,7 +27,9 @@ namespace ICTCKey
         private readonly Button review = MainWindow.ButtonFor("Kiểm tra", true);
         private readonly Button copy   = MainWindow.ButtonFor("Sao chép văn bản");
         private readonly Button clear  = MainWindow.ButtonFor("Xóa");
+        private readonly Button export_ = MainWindow.ButtonFor("Xuất báo cáo");
         private readonly StatsBar statsBar = new StatsBar();
+        private System.Collections.Generic.List<TextSuggestion> lastSuggestions = new System.Collections.Generic.List<TextSuggestion>();
 
         public ReviewPanel()
         {
@@ -45,7 +47,7 @@ namespace ICTCKey
             Theme.Track(this, Role.Page);
 
             // Action bar
-            page.Controls.Add(MainWindow.Bar(review, copy, clear), 0, 0);
+            page.Controls.Add(MainWindow.Bar(review, copy, clear, export_), 0, 0);
 
             // Split: editor trái | gợi ý phải
             var split = new TableLayoutPanel
@@ -115,6 +117,7 @@ namespace ICTCKey
             copy.Click   += (sender, args) => CopyDraft();
             clear.Click  += (sender, args) => { draft.Clear(); ResetResults(); };
             apply.Click  += (sender, args) => ApplySuggestion();
+            export_.Click += (sender, args) => ExportReport();
             draft.TextChanged += (sender, args) => ResetResults();
             results.SelectedIndexChanged += (sender, args) => ShowSuggestion();
             ResetResults();
@@ -128,10 +131,13 @@ namespace ICTCKey
         private void ResetResults()
         {
             results.Items.Clear();
+            lastSuggestions = new System.Collections.Generic.List<TextSuggestion>();
+            statsBar.SetData(lastSuggestions);
             ShowSuggestion();
             bool hasText = !String.IsNullOrWhiteSpace(draft.Text);
             copy.Enabled = review.Enabled = hasText;
             clear.Enabled = hasText;
+            export_.Enabled = false;
             status.Text = hasText ? "Bấm Kiểm tra để rà soát nội dung." : "";
         }
 
@@ -164,9 +170,11 @@ namespace ICTCKey
             results.EndUpdate();
             statsBar.SetData(suggestions);
             ShowSuggestion();
+            lastSuggestions = suggestions;
             status.Text = suggestions.Count > 0
                 ? String.Format("Có {0} gợi ý. Chọn từng mục để xem và áp dụng.", suggestions.Count)
                 : "Không phát hiện vấn đề.";
+            export_.Enabled = suggestions.Count > 0;
         }
 
         private void ShowSuggestion()
@@ -186,6 +194,69 @@ namespace ICTCKey
             if (item == null) return;
             draft.Text = item.Apply(draft.Text);
             ReviewDraft();
+        }
+
+        private void ExportReport()
+        {
+            if (lastSuggestions == null || lastSuggestions.Count == 0)
+            {
+                status.Text = "Chưa có gợi ý. Bấm Kiểm tra trước.";
+                return;
+            }
+            using (var dlg = new SaveFileDialog
+            {
+                Filter = "Văn bản (*.txt)|*.txt|CSV (*.csv)|*.csv",
+                DefaultExt = "txt",
+                FileName = "bao-cao-ra-soat"
+            })
+            {
+                if (dlg.ShowDialog() != DialogResult.OK) return;
+                bool csv = dlg.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+                try
+                {
+                    using (var w = new System.IO.StreamWriter(dlg.FileName, false, System.Text.Encoding.UTF8))
+                    {
+                        if (csv)
+                        {
+                            w.WriteLine("STT,Nhóm,Gốc,Thay thế,Lý do");
+                            int n = 1;
+                            foreach (var s in lastSuggestions)
+                                w.WriteLine(String.Format("{0},{1},{2},{3},{4}", n++,
+                                    CsvCell(s.Group), CsvCell(s.Original), CsvCell(s.Replacement), CsvCell(s.Reason)));
+                        }
+                        else
+                        {
+                            w.WriteLine("BÁO CÁO RÀ SOÁT VĂN BẢN");
+                            w.WriteLine("Tổng: " + lastSuggestions.Count + " gợi ý");
+                            w.WriteLine();
+                            int n = 1;
+                            foreach (var s in lastSuggestions)
+                            {
+                                string arrow = s.Group == "Dấu câu" || s.Group == "Khoảng trắng"
+                                    ? s.Reason
+                                    : "\"" + s.Original + "\"  →  \"" + s.Replacement + "\"";
+                                w.WriteLine(String.Format("{0}. [{1}] {2}", n++, s.Group, arrow));
+                                if (s.Group != "Dấu câu" && s.Group != "Khoảng trắng")
+                                    w.WriteLine("   " + s.Reason);
+                                w.WriteLine();
+                            }
+                        }
+                    }
+                    status.Text = String.Format("Đã xuất {0} gợi ý ra tệp.", lastSuggestions.Count);
+                }
+                catch (Exception ex)
+                {
+                    status.Text = "Lỗi ghi tệp: " + ex.Message;
+                }
+            }
+        }
+
+        private static string CsvCell(string s)
+        {
+            if (s == null) return "";
+            if (s.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0)
+                return "\"" + s.Replace("\"", "\"\"") + "\"";
+            return s;
         }
 
         private void CopyDraft()

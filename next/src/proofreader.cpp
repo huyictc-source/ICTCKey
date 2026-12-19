@@ -141,6 +141,31 @@ static const WordPair Pairs[] = {
     {L"mang tính chất", L"mang tính", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
     {L"tiến hành thực hiện", L"thực hiện", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
     {L"hoàn toàn đầy đủ", L"đầy đủ", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    // Thêm: diễn đạt rườm rà phổ biến
+    {L"tiến hành kiểm tra", L"kiểm tra", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"tiến hành rà soát", L"rà soát", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"tiến hành đánh giá", L"đánh giá", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"nhằm để", L"để", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"cũng như là", L"cũng như", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"theo như", L"theo", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"do bởi vì", L"vì", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"xin trân trọng cảm ơn", L"trân trọng cảm ơn", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"chúng ta cần phải", L"cần", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"đã từng", L"đã", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"sẽ còn tiếp tục", L"sẽ tiếp tục", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"nhằm mục đích", L"nhằm", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"tiến hành lập", L"lập", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"tiến hành xây dựng", L"xây dựng", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"tiến hành triển khai", L"triển khai", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"cần thiết phải", L"cần", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    {L"bắt buộc phải", L"phải", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
+    // Hành chính
+    {L"theo qui định", L"theo quy định", L"Chính tả", L"Kiểm tra cách viết của cụm từ."},
+    {L"qui trình", L"quy trình", L"Chính tả", L"Kiểm tra cách viết của cụm từ."},
+    {L"qui chế", L"quy chế", L"Chính tả", L"Kiểm tra cách viết của cụm từ."},
+    {L"qui hoạch", L"quy hoạch", L"Chính tả", L"Kiểm tra cách viết của cụm từ."},
+    {L"hội đông", L"hội đồng", L"Chính tả", L"Kiểm tra cách viết của cụm từ."},
+    {L"căn cứ theo", L"căn cứ", L"Diễn đạt", L"Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh."},
 };
 
 static const wchar_t* const Reduplications[] = {

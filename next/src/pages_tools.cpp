@@ -386,7 +386,7 @@ HWND BuildReviewPage(Ui& ui) {
     HWND page = MkPage(ui);
     int base = PAGE_REVIEW * 1000;
     const int ID_SRC = 1, ID_RUN = 2, ID_LIST = 3, ID_APPLY = 4, ID_COPY = 5, ID_PASTE = 6,
-        ID_ADDWORD = 7;
+        ID_ADDWORD = 7, ID_EXPORT = 8;
 
     auto* st = new ReviewPageState();
     HWND src = MkEdit(ui, page, L"", 16, 14, 504, 110, base + ID_SRC, true);
@@ -394,6 +394,7 @@ HWND BuildReviewPage(Ui& ui) {
     MkButton(ui, page, L"Kiểm tra", 16, 290, 100, 28, base + ID_RUN, true);
     MkButton(ui, page, L"Áp dụng gợi ý", 124, 290, 140, 28, base + ID_APPLY);
     MkButton(ui, page, L"Thêm từ vào từ điển", 272, 290, 160, 28, base + ID_ADDWORD);
+    MkButton(ui, page, L"Xuất báo cáo...", 440, 290, 120, 28, base + ID_EXPORT);
     MkButton(ui, page, L"Sao chép văn bản", 16, 326, 130, 28, base + ID_COPY);
     MkButton(ui, page, L"Dán từ clipboard", 154, 326, 130, 28, base + ID_PASTE);
     MkLabel(ui, page, L"Dán văn bản cần rà soát, bấm Kiểm tra rồi chọn gợi ý để áp dụng.", 16, 366, 504, 20);
@@ -444,6 +445,35 @@ HWND BuildReviewPage(Ui& ui) {
         ui.Save();
         SetProofreaderUserWords(words);
         SetStatus(ui, (L"Đã thêm \"" + w + L"\" vào từ điển cá nhân.").c_str());
+    });
+    // Export báo cáo ra file TXT/CSV
+    ui.On(base + ID_EXPORT, [&, st]() {
+        if (st->current.empty()) { SetStatus(ui, L"Chưa có gợi ý. Bấm Kiểm tra trước."); return; }
+        wchar_t path[MAX_PATH] = L"bao-cao-ra-soat.txt";
+        OPENFILENAMEW ofn{};
+        ofn.lStructSize = sizeof(ofn); ofn.hwndOwner = ui.window;
+        ofn.lpstrFile = path; ofn.nMaxFile = MAX_PATH;
+        ofn.lpstrFilter = L"Văn bản (*.txt)\0*.txt\0CSV (*.csv)\0*.csv\0";
+        ofn.lpstrDefExt = L"txt";
+        ofn.Flags = OFN_OVERWRITEPROMPT;
+        if (!GetSaveFileNameW(&ofn)) return;
+        bool csv = path[wcslen(path) - 1] == L'v'; // .csv
+        FILE* f = _wfopen(path, L"w, ccs=UTF-8");
+        if (!f) { MessageBoxW(ui.window, L"Không ghi được tệp.", L"ICTC Key", MB_ICONWARNING); return; }
+        if (csv) fwprintf(f, L"STT,Nhóm,Gốc,Thay thế,Lý do\n");
+        else fwprintf(f, L"BÁO CÁO RÀ SOÁT VĂN BẢN\n%s\nTổng: %zu gợi ý\n\n",
+            st->currentText.empty() ? L"" : st->currentText.substr(0, 60).c_str(), st->current.size());
+        int n = 1;
+        for (auto& s : st->current) {
+            if (csv)
+                fwprintf(f, L"%d,%s,%s,%s,%s\n", n++, s.group.c_str(),
+                    s.original.c_str(), s.replacement.c_str(), s.reason.c_str());
+            else
+                fwprintf(f, L"%d. [%s] \"%s\"  →  \"%s\"\n   %s\n\n", n++,
+                    s.group.c_str(), s.original.c_str(), s.replacement.c_str(), s.reason.c_str());
+        }
+        fclose(f);
+        SetStatus(ui, (std::wstring(L"Đã xuất ") + std::to_wstring(st->current.size()) + L" gợi ý ra tệp.").c_str());
     });
     return page;
 }
