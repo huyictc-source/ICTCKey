@@ -14,7 +14,7 @@ Bố cục kiểu EVKey 6: thanh trên cùng có nút **V/E**, **Bảng mã**, *
 
 - **Gõ phím:** Telex, VNI, Telex đơn giản; đặt dấu kiểu mới hoặc cũ; **gõ nhanh** (cc → ch, gg → gi, kk → kh, nn → ng, pp → ph, qq → qu, tt → th); tự viết hoa đầu câu; tự khôi phục phím với từ sai (như “windows”); cho phép f, j, w, z làm phụ âm; tắt tiếng Việt khi bàn phím không phải US. Có ô **Gõ thử** ngay trong trang.
 - **Bảng mã:** Unicode dựng sẵn hoặc tổ hợp.
-- **Phím tắt:** tổ hợp Ctrl, Shift, Alt, Win cộng một phím tuỳ chọn (A–Z, 0–9, F1–F12, Space) để đổi Việt/Anh; phím tắt riêng để chuyển mã clipboard (mặc định Ctrl + Shift + F6); âm thanh khi chuyển. Bấm biểu tượng ở khay hệ thống để đổi nhanh: V xanh là tiếng Việt, E vàng là tiếng Anh, xám là đang tắt.
+- **Phím tắt:** tổ hợp Ctrl, Shift, Alt, Win cộng một phím tuỳ chọn (A–Z, 0–9, F1–F12, Space) để đổi Việt/Anh; phím tắt riêng để chuyển mã clipboard (mặc định Ctrl + Shift + F6); âm thanh khi chuyển. Bấm biểu tượng ở khay hệ thống để đổi nhanh: V xanh là tiếng Việt, E vàng là tiếng Anh, xám là đang tắt. **Win + Shift + I** mở cửa sổ ICTC Key từ bất kỳ ứng dụng nào.
 - **Gõ tắt:** thêm, sửa, xoá, nhập và xuất JSON, nhiều dòng; mở rộng bằng dấu cách; tuỳ chọn vẫn gõ tắt khi tắt tiếng Việt. Mẫu văn bản có nút **Thêm gõ tắt**.
 - **Ứng dụng:** danh sách ứng dụng tắt bộ gõ (chọn từ tiến trình đang chạy), nhớ chế độ Việt/Anh theo từng ứng dụng và xem lại các mục đã nhớ.
 - **Chuyển mã:** Unicode dựng sẵn ↔ tổ hợp, bỏ dấu, CHỮ HOA, chữ thường, Viết Hoa Chữ Cái Đầu, viết hoa đầu câu. Áp dụng cho ô văn bản, nội dung clipboard hoặc phím tắt. Chưa hỗ trợ TCVN3 và VNI Windows.

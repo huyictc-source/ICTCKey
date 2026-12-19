@@ -16,8 +16,34 @@ namespace ICTCKey
         [STAThread]
         private static void Main(string[] args)
         {
+            try { RunApp(args); }
+            catch (Exception ex)
+            {
+                try
+                {
+                    string log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ictckey-crash.log");
+                    System.IO.File.AppendAllText(log, DateTime.Now + "\n" + ex + "\n\n");
+                }
+                catch { }
+                throw;
+            }
+        }
+
+        private static void RunApp(string[] args)
+        {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            Action<object, EventArgs> logCrash = (sender, e) =>
+            {
+                try
+                {
+                    Exception ex = e is System.Threading.ThreadExceptionEventArgs ? ((System.Threading.ThreadExceptionEventArgs)(object)e).Exception : null;
+                    string log = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ictckey-crash.log");
+                    System.IO.File.AppendAllText(log, DateTime.Now + " UI-thread\n" + (ex != null ? ex.ToString() : e.ToString()) + "\n\n");
+                }
+                catch { }
+            };
+            Application.ThreadException += (sender, e) => logCrash(sender, e);
             if (args.Length == 1 && args[0] == "--check-ui")
             {
                 using (var form = new MainWindow(Workspace.New(), false, true))
@@ -86,6 +112,7 @@ namespace ICTCKey
         private readonly Label pageTitle = Caption("");
         private readonly NavButton[] navigation = new NavButton[10];
         private readonly Control[] pages = new Control[10];
+        private Panel pageHost;
         private Control heading;
         private readonly string[] pageTitles = { "Gõ phím", "Phím tắt", "Gõ tắt", "Ứng dụng", "Chuyển mã", "Mẫu văn bản",
             "Rà soát văn bản", "Hệ sinh thái ICTC", "Hệ thống", "Thông tin" };
@@ -225,6 +252,34 @@ namespace ICTCKey
                 }
                 return Icon.FromHandle(bitmap.GetHicon());
             }
+        }
+
+        // Phím tắt toàn cục: Win+Shift+I mở/focus cửa sổ ICTC Key.
+        private const int HotkeyId = 0x4943; // 'IC'
+        private const int ModWin = 8, ModShift = 4;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, int mods, int vk);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            RegisterHotKey(Handle, HotkeyId, ModWin | ModShift, (int)Keys.I);
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            UnregisterHotKey(Handle, HotkeyId);
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            // WM_HOTKEY = 0x0312
+            if (m.Msg == 0x0312 && m.WParam.ToInt32() == HotkeyId) ShowWindow();
+            base.WndProc(ref m);
         }
 
         private void BuildTray()
@@ -409,17 +464,16 @@ namespace ICTCKey
             heading = pageTitle;
             workspace.Controls.Add(pageTitle, 0, 0);
             var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            pageHost = content;
             pages[0] = new TypingPage(core);
             pages[1] = new HotkeyPage(core);
             pages[2] = new MacroPage(core);
             pages[3] = new AppsPage(core);
             pages[4] = new ConvertPage(core);
-            pages[5] = BuildSnippets();
-            pages[6] = new ReviewPanel();
-            pages[7] = BuildIntegration();
             pages[8] = new SystemPage(core);
             pages[9] = new AboutPage(core);
-            content.Controls.AddRange(pages);
+            // Trang nặng (Mẫu văn bản, Rà soát, Hệ sinh thái) dựng lười khi mở lần đầu.
+            foreach (Control page in pages) if (page != null) content.Controls.Add(page);
             workspace.Controls.Add(content, 0, 1);
             Theme.Track(status, Role.Muted);
             status.AutoSize = false;
@@ -434,11 +488,26 @@ namespace ICTCKey
 
         internal void ShowPage(int index) { SelectPage(index); }
 
+        private void EnsurePage(int index)
+        {
+            if (pages[index] != null) return;
+            switch (index)
+            {
+                case 5: pages[5] = BuildSnippets(); break;
+                case 6: pages[6] = new ReviewPanel(); break;
+                case 7: pages[7] = BuildIntegration(); break;
+            }
+            if (pages[index] == null) return;
+            pages[index].Visible = false;
+            if (pageHost != null) pageHost.Controls.Add(pages[index]);
+        }
+
         private void SelectPage(int index)
         {
+            EnsurePage(index);
             for (int i = 0; i < pages.Length; i++)
             {
-                pages[i].Visible = i == index;
+                if (pages[i] != null) pages[i].Visible = i == index;
                 navigation[i].Selected = i == index;
             }
             pageTitle.Text = pageTitles[index];
@@ -492,20 +561,69 @@ namespace ICTCKey
 
         private Control BuildIntegration()
         {
+            // ---- Layout: card danh mục dùng chung + danh sách liên kết ----
             var page = Rows(0, 0, -1);
+            page.Padding = new Padding(0, 2, 0, 0);
+            Theme.Track(page, Role.Page);
+
+            // --- Phần 1: Danh mục dùng chung ---
+            var section1 = new Label { Text = "Danh mục dùng chung", AutoSize = true,
+                Font = Theme.Font(9.5f, FontStyle.Bold), Margin = new Padding(2, 4, 0, 6) };
+            Theme.Track(section1, Role.Muted);
+            page.Controls.Add(section1, 0, 0);
+
+            // Card danh mục: địa chỉ HTTPS + nút
+            var catalogCard = new SurfaceBox { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14, 12, 14, 12) };
+            Theme.Track(catalogCard, Role.Surface);
+
+            var catalogLayout = Rows(0, 0, 0);
+            catalogLayout.Padding = Padding.Empty;
+            Theme.Track(catalogLayout, Role.Surface);
+
+            var addrLabel = Caption("Địa chỉ HTTPS của tệp danh mục JSON (tối đa 1 MB, 500 mẫu, 100 liên kết)");
+            addrLabel.Margin = new Padding(0, 0, 0, 4);
+            Theme.Track(addrLabel, Role.Muted);
+            catalogLayout.Controls.Add(addrLabel, 0, 0);
+
             address.AccessibleName = "Địa chỉ HTTPS của danh mục dùng chung";
             address.Text = workspace.SharedSource ?? "";
+            address.Font = Theme.Font(10f);
+            var addrPanel = new Panel { Dock = DockStyle.Top, Height = (int)Math.Round(34 * Theme.Scale), Margin = new Padding(0, 0, 0, 8) };
+            Theme.Track(addrPanel, Role.Input);
+            addrPanel.Paint += (sender, e) => {
+                using (var pen = new System.Drawing.Pen(Theme.Line))
+                    e.Graphics.DrawRectangle(pen, 0, 0, addrPanel.Width - 1, addrPanel.Height - 1);
+            };
+            address.Dock = DockStyle.Fill;
+            addrPanel.Controls.Add(address);
+            catalogLayout.Controls.Add(addrPanel, 0, 1);
+
             fetchButton.Click += FetchCatalog;
             loadSharedButton.Click += (sender, args) => Run(LoadSharedFile);
             clearSharedButton.Click += (sender, args) => Run(ClearCatalog);
-            address.Dock = DockStyle.Fill;
-            page.Controls.Add(Card("Danh mục dùng chung", Caption("Địa chỉ HTTPS"), address,
-                Bar(fetchButton, loadSharedButton, clearSharedButton)), 0, 0);
+            catalogLayout.Controls.Add(Bar(fetchButton, loadSharedButton, clearSharedButton), 0, 2);
+
+            catalogCard.Controls.Add(catalogLayout);
+            page.Controls.Add(catalogCard, 0, 1);
+
+            // --- Phần 2: Danh sách liên kết ---
+            var linksLayout = Rows(0, 0, -1);
+            linksLayout.Padding = new Padding(0, 10, 0, 0);
+            Theme.Track(linksLayout, Role.Page);
+
+            var section2 = new Label { Text = "Liên kết ứng dụng", AutoSize = true,
+                Font = Theme.Font(9.5f, FontStyle.Bold), Margin = new Padding(2, 0, 0, 6) };
+            Theme.Track(section2, Role.Muted);
+            linksLayout.Controls.Add(section2, 0, 0);
+
             openLinkButton.Click += (sender, args) => Run(OpenSelectedLink);
             removeLinkButton.Click += (sender, args) => Run(RemoveLink);
-            page.Controls.Add(Bar(openLinkButton, ActionButton("Thêm liên kết", AddLink), removeLinkButton), 0, 1);
+            linksLayout.Controls.Add(Bar(openLinkButton, ActionButton("Thêm liên kết", AddLink), removeLinkButton), 0, 1);
+
             links.AccessibleName = "Danh sách liên kết";
-            page.Controls.Add(links, 0, 2);
+            linksLayout.Controls.Add(links, 0, 2);
+            page.Controls.Add(linksLayout, 0, 2);
+
             return page;
         }
 
