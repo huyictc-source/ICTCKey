@@ -305,6 +305,15 @@ static void RoundFrame(HDC dc, const RECT& rc, int rad, COLORREF color, int penW
 void DrawNavItem(HDC dc, const RECT& rc, int page, bool selected, bool hot, Ui& ui) {
     if (selected) RoundFill(dc, rc, SX(8), ui.cSidebarSel);
     else if (hot) RoundFill(dc, rc, SX(8), ui.cSidebarHover);
+    // Pill indicator: vạch dọc 3px bên trái khi selected
+    if (selected) {
+        RECT pill{ rc.left + SX(2), rc.top + SX(5), rc.left + SX(5), rc.bottom - SX(5) };
+        HRGN rgn = CreateRoundRectRgn(pill.left, pill.top, pill.right + 1, pill.bottom + 1, SX(3), SX(3));
+        HBRUSH acBr = CreateSolidBrush(ui.cAccent);
+        FillRgn(dc, rgn, acBr);
+        DeleteObject(acBr);
+        DeleteObject(rgn);
+    }
     COLORREF iconColor = selected ? ui.cAccent : ui.cTextDim;
     COLORREF textColor = selected ? ui.cAccent : ui.cText;
     int iy = rc.top + (rc.bottom - rc.top - 22) / 2;

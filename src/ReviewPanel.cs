@@ -24,6 +24,7 @@ namespace ICTCKey
         };
         private readonly Label status = MainWindow.Caption("");
         private readonly Button apply  = MainWindow.ButtonFor("Áp dụng gợi ý", true);
+        private readonly Button applyAll = MainWindow.ButtonFor("Áp dụng tất cả");
         private readonly Button review = MainWindow.ButtonFor("Kiểm tra", true);
         private readonly Button copy   = MainWindow.ButtonFor("Sao chép văn bản");
         private readonly Button clear  = MainWindow.ButtonFor("Xóa");
@@ -102,7 +103,7 @@ namespace ICTCKey
             detailBox.Controls.Add(detail);
             rightLayout.Controls.Add(detailBox, 0, 3);
 
-            rightLayout.Controls.Add(MainWindow.Bar(apply), 0, 4);
+            rightLayout.Controls.Add(MainWindow.Bar(apply, applyAll), 0, 4);
             split.Controls.Add(rightLayout, 1, 0);
             page.Controls.Add(split, 0, 1);
 
@@ -117,6 +118,7 @@ namespace ICTCKey
             copy.Click   += (sender, args) => CopyDraft();
             clear.Click  += (sender, args) => { draft.Clear(); ResetResults(); };
             apply.Click  += (sender, args) => ApplySuggestion();
+            applyAll.Click += (sender, args) => ApplyAll();
             export_.Click += (sender, args) => ExportReport();
             draft.TextChanged += (sender, args) => ResetResults();
             results.SelectedIndexChanged += (sender, args) => ShowSuggestion();
@@ -138,6 +140,7 @@ namespace ICTCKey
             copy.Enabled = review.Enabled = hasText;
             clear.Enabled = hasText;
             export_.Enabled = false;
+            applyAll.Enabled = false;
             status.Text = hasText ? "Bấm Kiểm tra để rà soát nội dung." : "";
         }
 
@@ -175,6 +178,7 @@ namespace ICTCKey
                 ? String.Format("Có {0} gợi ý. Chọn từng mục để xem và áp dụng.", suggestions.Count)
                 : "Không phát hiện vấn đề.";
             export_.Enabled = suggestions.Count > 0;
+            applyAll.Enabled = suggestions.Count > 0;
         }
 
         private void ShowSuggestion()
@@ -194,6 +198,27 @@ namespace ICTCKey
             if (item == null) return;
             draft.Text = item.Apply(draft.Text);
             ReviewDraft();
+        }
+
+        private void ApplyAll()
+        {
+            if (lastSuggestions == null || lastSuggestions.Count == 0) return;
+            // Áp dụng từ cuối về đầu để offset không bị dịch
+            var sorted = new System.Collections.Generic.List<TextSuggestion>(lastSuggestions);
+            sorted.Sort((a, b) => b.Start.CompareTo(a.Start));
+            string text = draft.Text;
+            int applied = 0;
+            foreach (var s in sorted)
+            {
+                if (s.Start >= 0 && s.Start + s.Original.Length <= text.Length)
+                {
+                    text = text.Substring(0, s.Start) + s.Replacement + text.Substring(s.Start + s.Original.Length);
+                    applied++;
+                }
+            }
+            draft.Text = text;
+            ReviewDraft();
+            status.Text = String.Format("Đã áp dụng {0} gợi ý.", applied);
         }
 
         private void ExportReport()

@@ -386,15 +386,16 @@ HWND BuildReviewPage(Ui& ui) {
     HWND page = MkPage(ui);
     int base = PAGE_REVIEW * 1000;
     const int ID_SRC = 1, ID_RUN = 2, ID_LIST = 3, ID_APPLY = 4, ID_COPY = 5, ID_PASTE = 6,
-        ID_ADDWORD = 7, ID_EXPORT = 8;
+        ID_ADDWORD = 7, ID_EXPORT = 8, ID_APPLYALL = 9;
 
     auto* st = new ReviewPageState();
     HWND src = MkEdit(ui, page, L"", 16, 14, 504, 110, base + ID_SRC, true);
     HWND list = MkList(ui, page, 16, 132, 504, 150, base + ID_LIST);
     MkButton(ui, page, L"Kiểm tra", 16, 290, 100, 28, base + ID_RUN, true);
     MkButton(ui, page, L"Áp dụng gợi ý", 124, 290, 140, 28, base + ID_APPLY);
-    MkButton(ui, page, L"Thêm từ vào từ điển", 272, 290, 160, 28, base + ID_ADDWORD);
-    MkButton(ui, page, L"Xuất báo cáo...", 440, 290, 120, 28, base + ID_EXPORT);
+    MkButton(ui, page, L"Áp dụng tất cả", 272, 290, 140, 28, base + ID_APPLYALL);
+    MkButton(ui, page, L"Thêm từ vào từ điển", 420, 290, 160, 28, base + ID_ADDWORD);
+    MkButton(ui, page, L"Xuất báo cáo...", 420, 326, 120, 28, base + ID_EXPORT);
     MkButton(ui, page, L"Sao chép văn bản", 16, 326, 130, 28, base + ID_COPY);
     MkButton(ui, page, L"Dán từ clipboard", 154, 326, 130, 28, base + ID_PASTE);
     MkLabel(ui, page, L"Dán văn bản cần rà soát, bấm Kiểm tra rồi chọn gợi ý để áp dụng.", 16, 366, 504, 20);
@@ -428,6 +429,28 @@ HWND BuildReviewPage(Ui& ui) {
             st->currentText.substr(sg.start + sg.original.size());
         SetEditText(src, st->currentText);
         run();
+    });
+    // Áp dụng tất cả gợi ý: áp dụng ngược từ cuối để không lệch offset
+    ui.On(base + ID_APPLYALL, [&, src, list, st, run]() {
+        if (st->current.empty()) { SetStatus(ui, L"Không có gợi ý nào."); return; }
+        std::wstring text = GetEditText(src);
+        // Áp dụng từ cuối về đầu để offset không bị dịch
+        auto sorted = st->current;
+        std::sort(sorted.begin(), sorted.end(), [](const Suggestion& a, const Suggestion& b) {
+            return a.start > b.start;
+        });
+        int applied = 0;
+        for (auto& sg : sorted) {
+            if (sg.start + (int)sg.original.size() <= (int)text.size()) {
+                text = text.substr(0, sg.start) + sg.replacement +
+                    text.substr(sg.start + sg.original.size());
+                applied++;
+            }
+        }
+        SetEditText(src, text);
+        st->currentText = text;
+        run();
+        SetStatus(ui, (std::to_wstring(applied) + L" gợi ý đã được áp dụng.").c_str());
     });
     ui.On(base + ID_ADDWORD, [&, list, st]() {
         int sel = (int)SendMessageW(list, LB_GETCURSEL, 0, 0);
