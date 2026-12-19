@@ -1,0 +1,20 @@
+{
+  "Version": 1,
+  "Snippets": [
+    {
+      "Id": "ictc-bao-cao-tien-do",
+      "Title": "Báo cáo tiến độ",
+      "Group": "Văn phòng",
+      "Alias": "tien-do",
+      "Body": "Kính gửi {{đơn vị nhận}},\n\nCông việc: {{tên công việc}}\nKết quả đến nay: {{kết quả}}\nMốc dự kiến: {{mốc tiếp theo}}\n\nTrân trọng."
+    },
+    {
+      "Id": "ictc-de-nghi-bo-sung",
+      "Title": "Đề nghị bổ sung hồ sơ",
+      "Group": "Hồ sơ",
+      "Alias": "bo-sung",
+      "Body": "Kính gửi {{đơn vị}},\n\nĐề nghị bổ sung {{tài liệu cần bổ sung}} cho hồ sơ {{mã hồ sơ}} trước ngày {{hạn phản hồi}}.\n\nTrân trọng."
+    }
+  ],
+  "Links": []
+}

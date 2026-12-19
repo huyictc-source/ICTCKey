@@ -1,0 +1,17 @@
+﻿# Build output
+dist/*.exe
+dist/*.exe.config
+dist/*.png
+
+# Upstream reference (read-only)
+upstream-evkey/
+upstream-openkey/
+upstream-vkey/
+
+# Vendor / tools
+vendor/
+tools/
+
+# IDE
+.vs/
+*.user

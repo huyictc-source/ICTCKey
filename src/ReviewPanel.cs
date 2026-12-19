@@ -1,0 +1,225 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace ICTCKey
+{
+    internal sealed class ReviewPanel : UserControl
+    {
+        private readonly TextBox draft = new TextBox
+        {
+            Multiline = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
+            HideSelection = false, MaxLength = 60000, AccessibleName = "Nội dung cần rà soát"
+        };
+        private readonly ListView results = new ListView
+        {
+            Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false,
+            HideSelection = false, AccessibleName = "Danh sách gợi ý rà soát"
+        };
+        private readonly TextBox detail = new TextBox
+        {
+            ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical,
+            Dock = DockStyle.Fill, AccessibleName = "Chi tiết gợi ý"
+        };
+        private readonly Label status = MainWindow.Caption("");
+        private readonly Button apply  = MainWindow.ButtonFor("Áp dụng gợi ý", true);
+        private readonly Button review = MainWindow.ButtonFor("Kiểm tra", true);
+        private readonly Button copy   = MainWindow.ButtonFor("Sao chép văn bản");
+        private readonly Button clear  = MainWindow.ButtonFor("Xóa");
+
+        public ReviewPanel()
+        {
+            Dock = DockStyle.Fill;
+            Theme.StyleInput(draft);
+            Theme.StyleInput(detail);
+            Theme.StyleList(results);
+            draft.Font  = Theme.Font(10.5f);
+            detail.Font = Theme.Font(9.5f);
+
+            // ---- outer layout: topbar | split | status ----
+            var page = MainWindow.Rows(0, -1, 0);
+            page.Padding = new Padding(0, 2, 0, 0);
+            Theme.Track(page, Role.Page);
+            Theme.Track(this, Role.Page);
+
+            // Action bar
+            page.Controls.Add(MainWindow.Bar(review, copy, clear), 0, 0);
+
+            // Split: editor trái | gợi ý phải
+            var split = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty
+            };
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56));
+            split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
+            split.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            Theme.Track(split, Role.Page);
+
+            // Cột trái: label + editor trong SurfaceBox
+            var leftBox = new SurfaceBox { Dock = DockStyle.Fill, Padding = new Padding(12) };
+            Theme.Track(leftBox, Role.Surface);
+            var leftLayout = MainWindow.Rows(0, -1);
+            Theme.Track(leftLayout, Role.Surface);
+            leftLayout.Padding = Padding.Empty;
+            var edLabel = MainWindow.Caption("Dán hoặc nhập văn bản cần rà soát");
+            edLabel.Margin = new Padding(0, 0, 0, 6);
+            Theme.Track(edLabel, Role.Muted);
+            leftLayout.Controls.Add(edLabel, 0, 0);
+            leftLayout.Controls.Add(draft, 0, 1);
+            leftBox.Controls.Add(leftLayout);
+            split.Controls.Add(leftBox, 0, 0);
+
+            // Cột phải: label + list + detail + apply
+            var rightLayout = MainWindow.Rows(0, -1, 80, 0);
+            rightLayout.Padding = new Padding(10, 0, 0, 0);
+            Theme.Track(rightLayout, Role.Page);
+
+            var suggLabel = MainWindow.Caption("Gợi ý rà soát");
+            suggLabel.Margin = new Padding(0, 0, 0, 4);
+            Theme.Track(suggLabel, Role.Muted);
+            rightLayout.Controls.Add(suggLabel, 0, 0);
+
+            results.Columns.Add("Loại",  110);
+            results.Columns.Add("Nội dung", 260);
+            results.Resize += (sender, args) =>
+                results.Columns[1].Width = Math.Max(100, results.ClientSize.Width - results.Columns[0].Width - 20);
+            var resultsBox = new SurfaceBox { Dock = DockStyle.Fill };
+            Theme.Track(resultsBox, Role.Surface);
+            resultsBox.Controls.Add(results);
+            rightLayout.Controls.Add(resultsBox, 0, 1);
+
+            var detailBox = new SurfaceBox { Dock = DockStyle.Fill, Padding = new Padding(2) };
+            Theme.Track(detailBox, Role.Surface);
+            detailBox.Controls.Add(detail);
+            rightLayout.Controls.Add(detailBox, 0, 2);
+
+            rightLayout.Controls.Add(MainWindow.Bar(apply), 0, 3);
+            split.Controls.Add(rightLayout, 1, 0);
+            page.Controls.Add(split, 0, 1);
+
+            // Status
+            Theme.Track(status, Role.Muted);
+            status.Margin = new Padding(2, 6, 0, 0);
+            page.Controls.Add(status, 0, 2);
+            Controls.Add(page);
+
+            // Events
+            review.Click += (sender, args) => ReviewDraft();
+            copy.Click   += (sender, args) => CopyDraft();
+            clear.Click  += (sender, args) => { draft.Clear(); ResetResults(); };
+            apply.Click  += (sender, args) => ApplySuggestion();
+            draft.TextChanged += (sender, args) => ResetResults();
+            results.SelectedIndexChanged += (sender, args) => ShowSuggestion();
+            ResetResults();
+        }
+
+        private TextSuggestion SelectedSuggestion()
+        {
+            return results.SelectedItems.Count == 0 ? null : (TextSuggestion)results.SelectedItems[0].Tag;
+        }
+
+        private void ResetResults()
+        {
+            results.Items.Clear();
+            ShowSuggestion();
+            bool hasText = !String.IsNullOrWhiteSpace(draft.Text);
+            copy.Enabled = review.Enabled = hasText;
+            clear.Enabled = hasText;
+            status.Text = hasText ? "Bấm Kiểm tra để rà soát nội dung." : "";
+        }
+
+        private void ReviewDraft()
+        {
+            var suggestions = Proofreader.Review(draft.Text);
+            results.BeginUpdate();
+            results.Items.Clear();
+            foreach (var item in suggestions)
+            {
+                string label = item.Group == "Dấu câu"
+                    ? item.Reason : item.Original + " → " + item.Replacement;
+                results.Items.Add(new ListViewItem(new[] { item.Group, label }) { Tag = item });
+            }
+            if (results.Items.Count > 0) results.Items[0].Selected = true;
+            results.EndUpdate();
+            ShowSuggestion();
+            status.Text = suggestions.Count > 0
+                ? String.Format("Có {0} gợi ý. Chọn từng mục để xem và áp dụng.", suggestions.Count)
+                : "Không phát hiện vấn đề.";
+        }
+
+        private void ShowSuggestion()
+        {
+            var item = SelectedSuggestion();
+            apply.Enabled = item != null;
+            detail.Text = item == null ? "" : item.Group == "Dấu câu" ? item.Reason
+                : item.Original + " → " + item.Replacement + "\r\n" + item.Reason;
+            if (item == null) return;
+            draft.Select(item.Start, item.Original.Length);
+            draft.ScrollToCaret();
+        }
+
+        private void ApplySuggestion()
+        {
+            var item = SelectedSuggestion();
+            if (item == null) return;
+            draft.Text = item.Apply(draft.Text);
+            ReviewDraft();
+        }
+
+        private void CopyDraft()
+        {
+            try
+            {
+                Clipboard.SetDataObject(draft.Text, true, 5, 100);
+                status.Text = "Đã sao chép văn bản.";
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                status.Text = "Clipboard đang bận.";
+            }
+        }
+    }
+
+    // Panel Surface bo tròn 7px với border — dùng cho card editor/list.
+    // Border được tạo bằng cách đặt BackColor = border color và Padding = 1px,
+    // child fill chiếm hết phần trong, lộ ra 1px viền màu.
+    internal sealed class SurfaceBox : Panel
+    {
+        public SurfaceBox()
+        {
+            DoubleBuffered = true;
+            Padding = new Padding(1);
+            EventHandler refresh = (sender, e) => { UpdateColors(); ApplyRegion(); Invalidate(); };
+            Theme.Changed += refresh;
+            Disposed += (sender, e) => Theme.Changed -= refresh;
+            UpdateColors();
+        }
+
+        private void UpdateColors()
+        {
+            // BackColor hiện ra 1px viền, ForeColor không dùng
+            BackColor = Theme.Dark ? Color.FromArgb(70, 70, 82) : Color.FromArgb(204, 208, 218);
+            foreach (Control c in Controls) c.BackColor = Theme.Surface;
+        }
+
+        private void ApplyRegion()
+        {
+            if (Width > 2 && Height > 2)
+                Region = new Region(Theme.Round(new Rectangle(0, 0, Width, Height), 7));
+        }
+
+        protected override void OnResize(EventArgs e)   { base.OnResize(e); ApplyRegion(); }
+        protected override void OnControlAdded(ControlEventArgs e)
+        {
+            e.Control.BackColor = Theme.Surface;
+            base.OnControlAdded(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            // Vẽ nền cha ở góc ngoài Region (1px ring)
+            e.Graphics.Clear(Parent != null ? Parent.BackColor : Theme.Page);
+        }
+    }
+}
