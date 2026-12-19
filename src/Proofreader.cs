@@ -110,7 +110,44 @@ namespace ICTCKey
                 "do bởi vì", "vì",
                 "nhân dịp này", "",
                 "xin trân trọng cảm ơn", "trân trọng cảm ơn",
-                "rất mong nhận được sự quan tâm", "mong nhận được sự quan tâm"));
+                "rất mong nhận được sự quan tâm", "mong nhận được sự quan tâm",
+                // Thêm: lối viết rườm rà phổ biến
+                "chúng ta cần phải", "cần",
+                "thực sự là", "là",
+                "đã từng", "đã",
+                "sẽ còn tiếp tục", "sẽ tiếp tục",
+                "đang trong quá trình", "đang",
+                "tiến hành lập", "lập",
+                "tiến hành xây dựng", "xây dựng",
+                "tiến hành triển khai", "triển khai",
+                "nhằm mục đích", "nhằm",
+                "mang lại hiệu quả cao", "mang lại hiệu quả",
+                "phát huy tốt", "phát huy",
+                "cần thiết phải", "cần",
+                "bắt buộc phải", "phải",
+                "toàn thể cán bộ công chức viên chức", "cán bộ, công chức, viên chức",
+                "cán bộ công chức viên chức", "cán bộ, công chức, viên chức"));
+
+        private static readonly Rule Abbreviation = new Rule("Viết tắt", "Viết tắt thường dùng trong văn bản hành chính.",
+            Pairs(
+                "ubnd", "UBND",
+                "hđnd", "HĐND",
+                "mttq", "MTTQ",
+                "bql", "BQL",
+                "bch", "BCH",
+                "bdt", "BĐT",
+                "ktxh", "KT-XH",
+                "ptnt", "PTNT",
+                "cntt", "CNTT",
+                "gddt", "GD&ĐT",
+                "khcn", "KH&CN",
+                "ttcp", "TTCP",
+                "btttt", "BTTTT",
+                "vp ubnd", "VP UBND",
+                "nq tw", "NQ TW",
+                "cv so", "CV số",
+                "qd so", "QĐ số",
+                "tt so", "TT số"));
 
         private static readonly Regex Repeated = new Regex(
             @"(?<!" + WordCharacter + @")(?<word>" + WordLetter + @"+)[ \t]+\k<word>(?!" + WordCharacter + ")", IgnoreCase);
@@ -128,7 +165,7 @@ namespace ICTCKey
         {
             var protectedMatches = ProtectedText.Matches(text).Cast<Match>().ToList();
             var suggestions = new List<TextSuggestion>();
-            foreach (var suggestion in Spelling.Find(text).Concat(Style.Find(text)))
+            foreach (var suggestion in Spelling.Find(text).Concat(Style.Find(text)).Concat(Abbreviation.Find(text)))
                 suggestions.Add(suggestion);
             foreach (Match match in Repeated.Matches(text))
             {

@@ -227,28 +227,49 @@ namespace ICTCKey
                 {
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                    // Gradient từ fill sáng → fill tối
                     var rect = new Rectangle(1, 1, 30, 30);
+                    // Gradient 3 điểm: highlight trên + màu chính + bóng tối dưới
                     Color top = Color.FromArgb(
-                        Math.Min(255, fill.R + 28),
-                        Math.Min(255, fill.G + 20),
-                        Math.Min(255, fill.B + 14));
+                        Math.Min(255, fill.R + 50),
+                        Math.Min(255, fill.G + 42),
+                        Math.Min(255, fill.B + 36));
+                    Color mid = fill;
                     Color bot = Color.FromArgb(
-                        Math.Max(0, fill.R - 20),
-                        Math.Max(0, fill.G - 16),
-                        Math.Max(0, fill.B - 10));
-                    using (var path = Theme.Round(rect, 8))
-                    using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(
-                        rect, top, bot, System.Drawing.Drawing2D.LinearGradientMode.Vertical))
-                        g.FillPath(brush, path);
-                    // Viền trong mờ (glass effect)
-                    using (var path = Theme.Round(new Rectangle(2, 2, 27, 27), 7))
-                    using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255), 1f))
-                        g.DrawPath(pen, path);
-                    // Chữ
-                    using (var font = new Font("Segoe UI", 16, FontStyle.Bold, GraphicsUnit.Pixel))
+                        Math.Max(0, fill.R - 40),
+                        Math.Max(0, fill.G - 36),
+                        Math.Max(0, fill.B - 28));
+                    using (var path = Theme.Round(rect, 9))
+                    {
+                        using (var brush = new System.Drawing.Drawing2D.LinearGradientBrush(
+                            rect, top, bot, System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                        {
+                            // Blend 3 điểm
+                            var cb = new System.Drawing.Drawing2D.ColorBlend(3);
+                            cb.Colors = new[] { top, mid, bot };
+                            cb.Positions = new[] { 0f, 0.45f, 1f };
+                            brush.InterpolationColors = cb;
+                            g.FillPath(brush, path);
+                        }
+                        // Viền ngoài tối
+                        using (var pen = new Pen(Color.FromArgb(60, 0, 0, 0), 1.2f))
+                            g.DrawPath(pen, path);
+                    }
+                    // Viền trong sáng (glass highlight ở trên)
+                    using (var innerPath = Theme.Round(new Rectangle(3, 3, 25, 12), 7))
+                    using (var hilight = new System.Drawing.Drawing2D.LinearGradientBrush(
+                        new Rectangle(3, 3, 25, 12),
+                        Color.FromArgb(80, 255, 255, 255),
+                        Color.FromArgb(0, 255, 255, 255),
+                        System.Drawing.Drawing2D.LinearGradientMode.Vertical))
+                        g.FillPath(hilight, innerPath);
+                    // Chữ với shadow
+                    using (var font = new Font("Segoe UI", 15, FontStyle.Bold, GraphicsUnit.Pixel))
+                    {
+                        TextRenderer.DrawText(g, letter, font, new Rectangle(1, 2, 32, 32), Color.FromArgb(70, 0, 0, 0),
+                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                         TextRenderer.DrawText(g, letter, font, new Rectangle(0, 1, 32, 32), Color.White,
                             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    }
                 }
                 return Icon.FromHandle(bitmap.GetHicon());
             }
@@ -627,23 +648,68 @@ namespace ICTCKey
             return page;
         }
 
+        // Tính điểm tìm kiếm mờ: +3 khớp đầu tiêu đề, +2 khớp trong tiêu đề, +1 khớp bất kỳ.
+        // Trả về -1 nếu không khớp gì cả. Dùng khi query dài >= 2 ký tự.
+        private static int FuzzyScore(string query, string title, string haystack)
+        {
+            if (haystack.Contains(query)) return title.StartsWith(query) ? 3 : title.Contains(query) ? 2 : 1;
+            // Thử khớp theo subsequence (các ký tự xuất hiện theo thứ tự)
+            int qi = 0;
+            foreach (char c in haystack) { if (qi < query.Length && c == query[qi]) qi++; }
+            if (qi < query.Length) return -1;
+            return title.StartsWith(query[0].ToString()) ? 1 : 0;
+        }
+
         private void RefreshSnippets(Snippet target = null)
         {
             var previous = target ?? SelectedSnippet();
             string query = WorkspaceFiles.SearchKey(search.Text.Trim());
+            bool fuzzy = query.Length >= 2;
             snippets.BeginUpdate();
             snippets.Items.Clear();
-            var records = workspace.Personal.Snippets.Select(item => new { Item = item, Shared = false })
+            var source = workspace.Personal.Snippets.Select(item => new { Item = item, Shared = false })
                 .Concat(workspace.Shared.Snippets.Select(item => new { Item = item, Shared = true }))
-                .Where(entry => (scope.SelectedIndex != 1 || !entry.Shared) && (scope.SelectedIndex != 2 || entry.Shared))
-                .Where(entry => WorkspaceFiles.SearchKey(entry.Item.Title + " " + entry.Item.Group + " " +
-                    entry.Item.Alias + " " + entry.Item.Body).Contains(query))
-                .OrderBy(entry => entry.Item.Title, StringComparer.Create(new System.Globalization.CultureInfo("vi-VN"), true));
+                .Where(entry => (scope.SelectedIndex != 1 || !entry.Shared) && (scope.SelectedIndex != 2 || entry.Shared));
+            IEnumerable<dynamic> records;
+            if (string.IsNullOrEmpty(query))
+            {
+                records = source.OrderBy(entry => entry.Item.Title,
+                    StringComparer.Create(new System.Globalization.CultureInfo("vi-VN"), true));
+            }
+            else if (!fuzzy)
+            {
+                records = source
+                    .Where(entry => WorkspaceFiles.SearchKey(entry.Item.Title + " " + entry.Item.Group + " " +
+                        entry.Item.Alias + " " + entry.Item.Body).Contains(query))
+                    .OrderBy(entry => entry.Item.Title,
+                        StringComparer.Create(new System.Globalization.CultureInfo("vi-VN"), true));
+            }
+            else
+            {
+                // Tìm kiếm mờ: lọc theo điểm >= 0, sắp xếp điểm giảm dần
+                records = source
+                    .Select(entry =>
+                    {
+                        string hay = WorkspaceFiles.SearchKey(entry.Item.Title + " " + entry.Item.Group + " " +
+                            entry.Item.Alias + " " + entry.Item.Body);
+                        int score = FuzzyScore(query,
+                            WorkspaceFiles.SearchKey(entry.Item.Title ?? ""), hay);
+                        return new { entry.Item, entry.Shared, Score = score };
+                    })
+                    .Where(entry => entry.Score >= 0)
+                    .OrderByDescending(entry => entry.Score)
+                    .ThenBy(entry => entry.Item.Title,
+                        StringComparer.Create(new System.Globalization.CultureInfo("vi-VN"), true));
+            }
             foreach (var row in records)
             {
-                var entry = snippets.Items.Add(new ListViewItem(new[] { row.Item.Title, row.Item.Alias ?? "",
-                    row.Shared ? "Dùng chung" : "Cá nhân" }) { Tag = row.Item, ToolTipText = row.Item.Title });
-                if (row.Item == previous) entry.Selected = true;
+                string title = (string)row.Item.Title;
+                string alias = (string)(row.Item.Alias ?? "");
+                bool shared = (bool)row.Shared;
+                var lv = new ListViewItem(new string[] { title, alias,
+                    shared ? "Dùng chung" : "Cá nhân" }) { Tag = row.Item, ToolTipText = title };
+                if (row.Item == previous) lv.Selected = true;
+                snippets.Items.Add(lv);
             }
             if (snippets.SelectedItems.Count == 0 && snippets.Items.Count > 0) snippets.Items[0].Selected = true;
             snippets.EndUpdate();

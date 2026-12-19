@@ -136,9 +136,27 @@ namespace ICTCKey
             results.Items.Clear();
             foreach (var item in suggestions)
             {
-                string label = item.Group == "Dấu câu"
+                string label = item.Group == "Dấu câu" || item.Group == "Khoảng trắng"
                     ? item.Reason : item.Original + " → " + item.Replacement;
-                results.Items.Add(new ListViewItem(new[] { item.Group, label }) { Tag = item });
+                var lv = new ListViewItem(new[] { item.Group, label }) { Tag = item };
+                // Màu theo nhóm
+                switch (item.Group)
+                {
+                    case "Chính tả":
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(255, 120, 120) : Color.FromArgb(180, 30, 30);
+                        break;
+                    case "Diễn đạt":
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(100, 180, 255) : Color.FromArgb(0, 80, 180);
+                        break;
+                    case "Từ lặp":
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(255, 190, 80) : Color.FromArgb(140, 90, 0);
+                        break;
+                    case "Dấu câu":
+                    case "Khoảng trắng":
+                        lv.ForeColor = Theme.Dark ? Color.FromArgb(140, 200, 140) : Color.FromArgb(30, 120, 50);
+                        break;
+                }
+                results.Items.Add(lv);
             }
             if (results.Items.Count > 0) results.Items[0].Selected = true;
             results.EndUpdate();
