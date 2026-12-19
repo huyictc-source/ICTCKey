@@ -64,7 +64,29 @@ namespace ICTCKey
                 "phê duyêt", "phê duyệt",
                 "văn bãn", "văn bản",
                 "trình bài", "trình bày",
-                "điều chĩnh", "điều chỉnh"));
+                "điều chĩnh", "điều chỉnh",
+                // Thêm: lỗi phổ biến trong văn bản hành chính
+                "tham mưu đề xuất", "tham mưu, đề xuất",
+                "tổng hợp báo cáo", "tổng hợp, báo cáo",
+                "hội đông", "hội đồng",
+                "ủy ban nhân dân tỉnh", "Ủy ban nhân dân tỉnh",
+                "ubnd tỉnh", "UBND tỉnh",
+                "ubnd huyện", "UBND huyện",
+                "ubnd xã", "UBND xã",
+                "hđnd tỉnh", "HĐND tỉnh",
+                "căn cứ theo", "căn cứ",
+                "theo qui định", "theo quy định",
+                "qui trình", "quy trình",
+                "qui chế", "quy chế",
+                "qui hoạch", "quy hoạch",
+                "qui phạm", "quy phạm",
+                "nghị quyêt", "nghị quyết",
+                "chỉ thị số", "Chỉ thị số",
+                "nghị định số", "Nghị định số",
+                "thông tư số", "Thông tư số",
+                "quyết định số", "Quyết định số",
+                "công văn số", "Công văn số"));
+
         private static readonly Rule Style = new Rule("Diễn đạt", "Có thể dùng cách viết ngắn hơn nếu hợp ngữ cảnh.",
             Pairs(
                 "nguyên nhân là do", "nguyên nhân là",
@@ -78,7 +100,17 @@ namespace ICTCKey
                 "có thể có khả năng", "có thể",
                 "mang tính chất", "mang tính",
                 "tiến hành thực hiện", "thực hiện",
-                "hoàn toàn đầy đủ", "đầy đủ"));
+                "hoàn toàn đầy đủ", "đầy đủ",
+                "tiến hành kiểm tra", "kiểm tra",
+                "tiến hành rà soát", "rà soát",
+                "tiến hành đánh giá", "đánh giá",
+                "nhằm để", "để",
+                "cũng như là", "cũng như",
+                "theo như", "theo",
+                "do bởi vì", "vì",
+                "nhân dịp này", "",
+                "xin trân trọng cảm ơn", "trân trọng cảm ơn",
+                "rất mong nhận được sự quan tâm", "mong nhận được sự quan tâm"));
 
         private static readonly Regex Repeated = new Regex(
             @"(?<!" + WordCharacter + @")(?<word>" + WordLetter + @"+)[ \t]+\k<word>(?!" + WordCharacter + ")", IgnoreCase);
