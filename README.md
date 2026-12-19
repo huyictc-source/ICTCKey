@@ -1,6 +1,6 @@
 ﻿# ICTC Key 0.6
 
-ICTC Key là ứng dụng Windows độc lập: bộ gõ tiếng Việt tích hợp sẵn, mẫu văn bản, rà soát văn bản và liên kết ICTC. Không cần cài hoặc chạy bộ gõ nào khác. Giao diện phẳng, đổi cài đặt là lưu ngay.
+ICTC Key là ứng dụng Windows độc lập: bộ gõ tiếng Việt tích hợp sẵn, mẫu văn bản, rà soát văn bản và liên kết ICTC. Không cần cài hoặc chạy bộ gõ nào khác. Giao diện phẳng hiện đại, đổi cài đặt là lưu ngay.
 
 ## Cài đặt
 
