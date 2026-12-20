@@ -1,4 +1,6 @@
-﻿#define AppVersion "0.6.0"
+﻿#ifndef AppVersion
+  #define AppVersion "0.6.0"
+#endif
 
 #ifndef AppBuildDir
   #define AppBuildDir "..\dist"

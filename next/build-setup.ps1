@@ -1,5 +1,6 @@
 param(
-    [string]$CompilerPath
+    [string]$CompilerPath,
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,6 +22,14 @@ if (!$CompilerPath -or !(Test-Path -LiteralPath $CompilerPath -PathType Leaf)) {
     throw 'Không tìm thấy ISCC.exe của Inno Setup. Truyền đường dẫn qua -CompilerPath.'
 }
 
+# Ưu tiên -Version; nếu không có thì lấy từ tag git gần nhất (bỏ chữ v đầu).
+if (!$Version) {
+    $tag = git -C (Join-Path $PSScriptRoot '..') describe --tags --abbrev=0 2>$null
+    if ($tag) { $Version = $tag.TrimStart('v') }
+}
+$versionDefine = ''
+if ($Version) { $versionDefine = "/DAppVersion=$Version" }
+
 & (Join-Path $PSScriptRoot 'build.ps1') | Out-Host
-& $CompilerPath /Qp "/DAppBuildDir=$(Join-Path $PSScriptRoot 'dist')" (Join-Path $PSScriptRoot 'installer\ICTCKeyCpp.iss')
+& $CompilerPath /Qp $versionDefine "/DAppBuildDir=$(Join-Path $PSScriptRoot 'dist')" (Join-Path $PSScriptRoot 'installer\ICTCKeyCpp.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Biên dịch bộ cài thất bại.' }

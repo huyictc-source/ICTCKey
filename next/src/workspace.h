@@ -31,7 +31,8 @@ std::wstring SearchKey(const std::wstring& text);
 // Trích các trường {{tên}} trong body.
 std::vector<std::wstring> SnippetFields(const std::wstring& body);
 // Thay {{tên}} bằng values; giữ nguyên nếu không có giá trị.
-std::wstring RenderSnippet(const std::wstring& body, const std::vector<std::pair<std::wstring, std::wstring>>& values);
+std::wstring RenderSnippet(const std::wstring& body,
+                           const std::vector<std::pair<std::wstring, std::wstring>>& values);
 // Tải catalog JSON từ HTTPS (không redirect). Trả false + error.
 bool FetchCatalog(const std::wstring& url, Catalog& out, std::wstring& error);
 // Parse catalog từ chuỗi JSON.

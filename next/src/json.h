@@ -17,7 +17,8 @@ struct JsonValue {
 
     bool IsObject() const { return type == Object; }
     const JsonValue* Find(const wchar_t* key) const {
-        if (type != Object) return nullptr;
+        if (type != Object)
+            return nullptr;
         auto it = object.find(key);
         return it == object.end() ? nullptr : &it->second;
     }

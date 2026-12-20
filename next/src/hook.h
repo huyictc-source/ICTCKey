@@ -60,10 +60,10 @@ private:
     std::wstring currentApp;
     bool currentExcluded = false;
     DWORD foregroundThread = 0;
-    ULONGLONG fgTick = 0;      // throttle TrackForeground (~40ms) trên hot path phím
+    ULONGLONG fgTick = 0; // throttle TrackForeground (~40ms) trên hot path phím
     bool focusIsEdit = false;
     std::wstring english;
-    std::wstring symBuf;   // bộ đệm chuỗi ký hiệu đang gõ
+    std::wstring symBuf; // bộ đệm chuỗi ký hiệu đang gõ
     BYTE translateState[256]{};
 
     static LRESULT CALLBACK KeyProc(int code, WPARAM wParam, LPARAM lParam);

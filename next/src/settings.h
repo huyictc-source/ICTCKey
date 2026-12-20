@@ -11,7 +11,7 @@ struct CaseInsensitiveLess {
 
 // Cấu hình bộ gõ, lưu trong %LOCALAPPDATA%\ICTC\ICTCKey\settings.json.
 struct InputSettings {
-    int Method = 0;                 // 0 Telex, 1 VNI, 2 Telex đơn giản
+    int Method = 0; // 0 Telex, 1 VNI, 2 Telex đơn giản
     bool ModernTone = true;
     bool SpellRestore = true;
     bool AutoCaps = false;
@@ -27,22 +27,22 @@ struct InputSettings {
     bool StartMinimized = false;
     bool CloseToTray = true;
     bool Beep = false;
-    int SwitchMods = 3;             // bitmask: 1 Ctrl, 2 Shift, 4 Alt, 8 Win
-    int SwitchKey = 0;              // VK code, 0 = chỉ tổ hợp modifier
+    int SwitchMods = 3; // bitmask: 1 Ctrl, 2 Shift, 4 Alt, 8 Win
+    int SwitchKey = 0;  // VK code, 0 = chỉ tổ hợp modifier
     bool ConvertEnabled = true;
     int ConvertMods = 3;
-    int ConvertKey = 0x75;          // 'U'
-    int ConvertMode = 0;            // 0..6, xem convert.h
-    int ThemeMode = 0;              // 0 hệ thống, 1 sáng, 2 tối
+    int ConvertKey = 0x75;                      // 'U'
+    int ConvertMode = 0;                        // 0..6, xem convert.h
+    int ThemeMode = 0;                          // 0 hệ thống, 1 sáng, 2 tối
     int WinX = 0, WinY = 0, WinW = 0, WinH = 0; // vị trí cửa sổ (0 = chưa lưu)
     std::wstring Excluded;
     std::map<std::wstring, bool, CaseInsensitiveLess> AppModes;
     std::map<std::wstring, std::wstring> Macros; // phân biệt hoa thường
     std::vector<wchar_t> TelexKeys = {L'z', L's', L'f', L'r', L'x', L'j',
-        L'a', L'e', L'o', L'w', L'd'}; // 11 tác vụ Telex (TA_* trong engine.h)
-    bool SymbolsEnabled = true;               // ký hiệu nhanh
+                                      L'a', L'e', L'o', L'w', L'd'}; // 11 tác vụ Telex (TA_* trong engine.h)
+    bool SymbolsEnabled = true;                                      // ký hiệu nhanh
     std::map<std::wstring, std::wstring, CaseInsensitiveLess> Symbols;
-    std::vector<std::wstring> UserWords;      // từ điển cá nhân cho rà soát
+    std::vector<std::wstring> UserWords;                            // từ điển cá nhân cho rà soát
     std::vector<std::pair<std::wstring, std::wstring>> ClipHistory; // {gốc, kết quả} chuyển mã
 
     InputSettings();

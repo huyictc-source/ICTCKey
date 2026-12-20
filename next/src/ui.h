@@ -11,12 +11,12 @@ namespace ictckey {
 // Ngữ cảnh chia sẻ giữa cửa sổ cài đặt, khay hệ thống và bộ gõ.
 struct AppContext {
     InputSettings settings;
-    InputHook* hook = nullptr;           // nullptr khi --check-ui
+    InputHook* hook = nullptr; // nullptr khi --check-ui
     HWND mainWindow = nullptr;
     bool engineRunning = false;
     std::wstring exePath;
-    std::function<void()> OnSettingsSaved;   // lưu settings.json + hook.Reload()
-    std::function<void()> OnEngineToggled;   // bật/tắt bộ gõ
+    std::function<void()> OnSettingsSaved;  // lưu settings.json + hook.Reload()
+    std::function<void()> OnEngineToggled;  // bật/tắt bộ gõ
     std::function<bool()> ConvertClipboard; // chuyển mã clipboard
 };
 

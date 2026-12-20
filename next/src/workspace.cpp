@@ -14,20 +14,23 @@ namespace ictckey {
 std::wstring WorkspaceDir() {
     wchar_t buf[MAX_PATH];
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", buf, MAX_PATH);
-    std::wstring base = (n > 0 && n < MAX_PATH) ? std::wstring(buf, n)
-        : std::wstring(L"C:\\Users\\Public\\AppData\\Local");
+    std::wstring base =
+        (n > 0 && n < MAX_PATH) ? std::wstring(buf, n) : std::wstring(L"C:\\Users\\Public\\AppData\\Local");
     return base + L"\\ICTC\\ICTCKey";
 }
 
-static std::wstring WorkspacePath() { return WorkspaceDir() + L"\\workspace.json"; }
+static std::wstring WorkspacePath() {
+    return WorkspaceDir() + L"\\workspace.json";
+}
 
 static bool WriteUtf8File(const std::wstring& path, const std::wstring& text) {
     int len = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0, nullptr, nullptr);
     std::string bytes((size_t)len, '\0');
     WideCharToMultiByte(CP_UTF8, 0, text.c_str(), (int)text.size(), bytes.data(), len, nullptr, nullptr);
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-        FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
+    HANDLE h =
+        CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return false;
     DWORD wr = 0;
     BOOL ok = bytes.empty() || WriteFile(h, bytes.data(), (DWORD)bytes.size(), &wr, nullptr);
     CloseHandle(h);
@@ -35,9 +38,10 @@ static bool WriteUtf8File(const std::wstring& path, const std::wstring& text) {
 }
 
 static std::wstring ReadUtf8File(const std::wstring& path, size_t limit) {
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return L"";
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return L"";
     LARGE_INTEGER sz{};
     if (!GetFileSizeEx(h, &sz) || sz.QuadPart < 0 || (uint64_t)sz.QuadPart > limit) {
         CloseHandle(h);
@@ -47,13 +51,16 @@ static std::wstring ReadUtf8File(const std::wstring& path, size_t limit) {
     DWORD rd = 0;
     BOOL ok = bytes.empty() || ReadFile(h, bytes.data(), (DWORD)bytes.size(), &rd, nullptr);
     CloseHandle(h);
-    if (!ok) return L"";
+    if (!ok)
+        return L"";
     int wl = MultiByteToWideChar(CP_UTF8, 0, bytes.data(), (int)bytes.size(), nullptr, 0);
-    if (wl <= 0) return L"";
+    if (wl <= 0)
+        return L"";
     std::wstring out((size_t)wl, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, bytes.data(), (int)bytes.size(), out.data(), wl);
     // Bỏ BOM.
-    if (!out.empty() && out[0] == 0xFEFF) out.erase(out.begin());
+    if (!out.empty() && out[0] == 0xFEFF)
+        out.erase(out.begin());
     return out;
 }
 
@@ -62,9 +69,11 @@ static std::wstring JsonStr(const JsonValue* v) {
 }
 
 static void ParseSnippets(const JsonValue* arr, std::vector<Snippet>& out) {
-    if (!arr || arr->type != JsonValue::Array) return;
+    if (!arr || arr->type != JsonValue::Array)
+        return;
     for (const auto& item : arr->array) {
-        if (item.type != JsonValue::Object) continue;
+        if (item.type != JsonValue::Object)
+            continue;
         Snippet s;
         s.Id = JsonStr(item.Find(L"Id"));
         s.Title = JsonStr(item.Find(L"Title"));
@@ -79,9 +88,11 @@ static void ParseSnippets(const JsonValue* arr, std::vector<Snippet>& out) {
     }
 }
 static void ParseLinks(const JsonValue* arr, std::vector<Shortcut>& out) {
-    if (!arr || arr->type != JsonValue::Array) return;
+    if (!arr || arr->type != JsonValue::Array)
+        return;
     for (const auto& item : arr->array) {
-        if (item.type != JsonValue::Object) continue;
+        if (item.type != JsonValue::Object)
+            continue;
         Shortcut l;
         l.Name = JsonStr(item.Find(L"Name"));
         l.Url = JsonStr(item.Find(L"Url"));
@@ -90,24 +101,43 @@ static void ParseLinks(const JsonValue* arr, std::vector<Shortcut>& out) {
 }
 
 static JsonValue ToJson(const Catalog& c) {
-    JsonValue root; root.type = JsonValue::Object;
-    JsonValue ver; ver.type = JsonValue::Number; ver.number = c.Version;
+    JsonValue root;
+    root.type = JsonValue::Object;
+    JsonValue ver;
+    ver.type = JsonValue::Number;
+    ver.number = c.Version;
     root.object[L"Version"] = ver;
-    JsonValue snips; snips.type = JsonValue::Array;
+    JsonValue snips;
+    snips.type = JsonValue::Array;
     for (auto& s : c.Snippets) {
-        JsonValue o; o.type = JsonValue::Object;
+        JsonValue o;
+        o.type = JsonValue::Object;
         auto put = [&](const wchar_t* k, const std::wstring& v) {
-            JsonValue j; j.type = JsonValue::String; j.string = v; o.object[k] = j;
+            JsonValue j;
+            j.type = JsonValue::String;
+            j.string = v;
+            o.object[k] = j;
         };
-        put(L"Id", s.Id); put(L"Title", s.Title); put(L"Group", s.Group);
-        put(L"Alias", s.Alias); put(L"Body", s.Body);
+        put(L"Id", s.Id);
+        put(L"Title", s.Title);
+        put(L"Group", s.Group);
+        put(L"Alias", s.Alias);
+        put(L"Body", s.Body);
         snips.array.push_back(o);
     }
-    JsonValue links; links.type = JsonValue::Array;
+    JsonValue links;
+    links.type = JsonValue::Array;
     for (auto& l : c.Links) {
-        JsonValue o; o.type = JsonValue::Object;
-        JsonValue n; n.type = JsonValue::String; n.string = l.Name; o.object[L"Name"] = n;
-        JsonValue u; u.type = JsonValue::String; u.string = l.Url; o.object[L"Url"] = u;
+        JsonValue o;
+        o.type = JsonValue::Object;
+        JsonValue n;
+        n.type = JsonValue::String;
+        n.string = l.Name;
+        o.object[L"Name"] = n;
+        JsonValue u;
+        u.type = JsonValue::String;
+        u.string = l.Url;
+        o.object[L"Url"] = u;
         links.array.push_back(o);
     }
     root.object[L"Snippets"] = snips;
@@ -118,22 +148,27 @@ static JsonValue ToJson(const Catalog& c) {
 static WorkspaceData* g_workspace = nullptr;
 
 WorkspaceData* GetWorkspace() {
-    if (g_workspace) return g_workspace;
+    if (g_workspace)
+        return g_workspace;
     g_workspace = new WorkspaceData();
     std::wstring text = ReadUtf8File(WorkspacePath(), 4 * 1024 * 1024);
     if (text.empty()) {
         // Mặc định 2 mẫu như bản C#.
         Catalog& p = g_workspace->Personal;
         p.Snippets.push_back({L"moi-hop-1", L"Mời họp", L"Văn phòng", L"moi-hop",
-            L"Kính mời {{người nhận}} tham dự cuộc họp về {{nội dung}} vào {{thời gian}}, tại {{địa điểm}}.\n\nTrân trọng."});
+                              L"Kính mời {{người nhận}} tham dự cuộc họp về {{nội dung}} vào {{thời gian}}, "
+                              L"tại {{địa điểm}}.\n\nTrân trọng."});
         p.Snippets.push_back({L"nhan-ho-so-1", L"Xác nhận đã nhận hồ sơ", L"Văn phòng", L"nhan-ho-so",
-            L"Đã tiếp nhận hồ sơ {{tên hồ sơ}} của {{đơn vị}}. Chúng tôi sẽ phản hồi sau khi rà soát.\n\nTrân trọng."});
+                              L"Đã tiếp nhận hồ sơ {{tên hồ sơ}} của {{đơn vị}}. Chúng tôi sẽ phản hồi sau "
+                              L"khi rà soát.\n\nTrân trọng."});
         return g_workspace;
     }
     JsonValue root;
-    if (!JsonParse(text, root) || root.type != JsonValue::Object) return g_workspace;
+    if (!JsonParse(text, root) || root.type != JsonValue::Object)
+        return g_workspace;
     g_workspace->Version = (int)(root.Find(L"Version") && root.Find(L"Version")->type == JsonValue::Number
-        ? root.Find(L"Version")->number : 1);
+                                     ? root.Find(L"Version")->number
+                                     : 1);
     if (const JsonValue* p = root.Find(L"Personal")) {
         if (p->IsObject()) {
             ParseSnippets(p->Find(L"Snippets"), g_workspace->Personal.Snippets);
@@ -152,9 +187,13 @@ WorkspaceData* GetWorkspace() {
 
 void SaveWorkspaceFile() {
     WorkspaceData* w = GetWorkspace();
-    if (!w) return;
-    JsonValue root; root.type = JsonValue::Object;
-    JsonValue ver; ver.type = JsonValue::Number; ver.number = w->Version;
+    if (!w)
+        return;
+    JsonValue root;
+    root.type = JsonValue::Object;
+    JsonValue ver;
+    ver.type = JsonValue::Number;
+    ver.number = w->Version;
     root.object[L"Version"] = ver;
     // Personal / Shared là Catalog → tái dùng ToJson nhưng cần lồng object.
     auto catalogObj = [](const Catalog& c) {
@@ -163,7 +202,9 @@ void SaveWorkspaceFile() {
     };
     root.object[L"Personal"] = catalogObj(w->Personal);
     root.object[L"Shared"] = catalogObj(w->Shared);
-    JsonValue src; src.type = JsonValue::String; src.string = w->SharedSource;
+    JsonValue src;
+    src.type = JsonValue::String;
+    src.string = w->SharedSource;
     root.object[L"SharedSource"] = src;
     std::wstring dir = WorkspaceDir();
     CreateDirectoryW(dir.substr(0, dir.find_last_of(L"\\/")).c_str(), nullptr);
@@ -179,7 +220,8 @@ bool ParseCatalog(const std::wstring& json, Catalog& out, std::wstring& error) {
     }
     Catalog c;
     c.Version = (int)(root.Find(L"Version") && root.Find(L"Version")->type == JsonValue::Number
-        ? root.Find(L"Version")->number : 1);
+                          ? root.Find(L"Version")->number
+                          : 1);
     ParseSnippets(root.Find(L"Snippets"), c.Snippets);
     ParseLinks(root.Find(L"Links"), c.Links);
     if (c.Snippets.size() > 500 || c.Links.size() > 100) {
@@ -196,7 +238,10 @@ bool SaveCatalogJson(const std::wstring& path, const Catalog& catalog) {
 
 bool LoadCatalogJson(const std::wstring& path, Catalog& out, std::wstring& error) {
     std::wstring text = ReadUtf8File(path, 2 * 1024 * 1024);
-    if (text.empty()) { error = L"Không đọc được tệp."; return false; }
+    if (text.empty()) {
+        error = L"Không đọc được tệp.";
+        return false;
+    }
     return ParseCatalog(text, out, error);
 }
 
@@ -205,7 +250,8 @@ std::wstring SearchKey(const std::wstring& text) {
     std::wstring lower = ToLowerVi(ToNfd(text));
     std::wstring out;
     for (wchar_t c : lower) {
-        if (c >= 0x0300 && c <= 0x036F) continue;
+        if (c >= 0x0300 && c <= 0x036F)
+            continue;
         out += (c == L'đ') ? L'd' : c;
     }
     return out;
@@ -216,15 +262,21 @@ std::vector<std::wstring> SnippetFields(const std::wstring& body) {
     size_t pos = 0;
     while ((pos = body.find(L"{{", pos)) != std::wstring::npos) {
         size_t end = body.find(L"}}", pos + 2);
-        if (end == std::wstring::npos) break;
+        if (end == std::wstring::npos)
+            break;
         std::wstring name = body.substr(pos + 2, end - pos - 2);
         // trim
         size_t b = name.find_first_not_of(L" \t\r\n"), e = name.find_last_not_of(L" \t\r\n");
         if (b != std::wstring::npos && name.size() - b <= 72) {
             std::wstring key = name.substr(b, e - b + 1);
             bool dup = false;
-            for (auto& f : fields) if (f == key) { dup = true; break; }
-            if (!dup) fields.push_back(key);
+            for (auto& f : fields)
+                if (f == key) {
+                    dup = true;
+                    break;
+                }
+            if (!dup)
+                fields.push_back(key);
         }
         pos = end + 2;
     }
@@ -232,15 +284,19 @@ std::vector<std::wstring> SnippetFields(const std::wstring& body) {
 }
 
 std::wstring RenderSnippet(const std::wstring& body,
-    const std::vector<std::pair<std::wstring, std::wstring>>& values) {
+                           const std::vector<std::pair<std::wstring, std::wstring>>& values) {
     std::wstring out = body;
     size_t pos = 0;
     while ((pos = out.find(L"{{", pos)) != std::wstring::npos) {
         size_t end = out.find(L"}}", pos + 2);
-        if (end == std::wstring::npos) break;
+        if (end == std::wstring::npos)
+            break;
         std::wstring name = out.substr(pos + 2, end - pos - 2);
         size_t b = name.find_first_not_of(L" \t\r\n"), e = name.find_last_not_of(L" \t\r\n");
-        if (b == std::wstring::npos) { pos = end + 2; continue; }
+        if (b == std::wstring::npos) {
+            pos = end + 2;
+            continue;
+        }
         name = name.substr(b, e - b + 1);
         bool replaced = false;
         for (auto& kv : values) {
@@ -251,7 +307,8 @@ std::wstring RenderSnippet(const std::wstring& body,
                 break;
             }
         }
-        if (!replaced) pos = end + 2;
+        if (!replaced)
+            pos = end + 2;
     }
     return ToNfc(out);
 }
@@ -268,10 +325,14 @@ bool FetchCatalog(const std::wstring& url, Catalog& out, std::wstring& error) {
     WideCharToMultiByte(CP_UTF8, 0, wurl.c_str(), (int)wurl.size(), aurl.data(), len, nullptr, nullptr);
 
     HINTERNET inet = InternetOpenW(L"ICTCKey/1.0", INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0);
-    if (!inet) { error = L"Không khởi tạo được WinINet."; return false; }
+    if (!inet) {
+        error = L"Không khởi tạo được WinINet.";
+        return false;
+    }
     HINTERNET conn = InternetOpenUrlA(inet, aurl.c_str(), nullptr, 0,
-        INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_SECURE |
-        INTERNET_FLAG_NO_AUTO_REDIRECT, 0);
+                                      INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE |
+                                          INTERNET_FLAG_SECURE | INTERNET_FLAG_NO_AUTO_REDIRECT,
+                                      0);
     if (!conn) {
         error = L"Không tải được danh mục (kiểm tra địa chỉ/kết nối).";
         InternetCloseHandle(inet);
@@ -279,10 +340,11 @@ bool FetchCatalog(const std::wstring& url, Catalog& out, std::wstring& error) {
     }
     // Kiểm tra HTTP 200.
     DWORD status = 0, sz = sizeof(status);
-    if (!HttpQueryInfoA(conn, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER,
-        &status, &sz, nullptr) || status != 200) {
+    if (!HttpQueryInfoA(conn, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &status, &sz, nullptr) ||
+        status != 200) {
         error = L"Máy chủ không trả HTTP 200.";
-        InternetCloseHandle(conn); InternetCloseHandle(inet);
+        InternetCloseHandle(conn);
+        InternetCloseHandle(inet);
         return false;
     }
     std::string bytes;
@@ -290,11 +352,15 @@ bool FetchCatalog(const std::wstring& url, Catalog& out, std::wstring& error) {
     DWORD rd = 0;
     while (InternetReadFile(conn, buf, sizeof(buf), &rd) && rd > 0) {
         bytes.append(buf, rd);
-        if (bytes.size() > 1024 * 1024) break;
+        if (bytes.size() > 1024 * 1024)
+            break;
     }
     InternetCloseHandle(conn);
     InternetCloseHandle(inet);
-    if (bytes.size() > 1024 * 1024) { error = L"Danh mục vượt 1 MB."; return false; }
+    if (bytes.size() > 1024 * 1024) {
+        error = L"Danh mục vượt 1 MB.";
+        return false;
+    }
     int wl = MultiByteToWideChar(CP_UTF8, 0, bytes.data(), (int)bytes.size(), nullptr, 0);
     std::wstring text((size_t)wl, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, bytes.data(), (int)bytes.size(), text.data(), wl);

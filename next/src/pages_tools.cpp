@@ -15,16 +15,20 @@ namespace ictckey {
 
 static std::wstring GetEditText(HWND h) {
     int n = GetWindowTextLengthW(h);
-    if (n <= 0) return L"";
+    if (n <= 0)
+        return L"";
     std::wstring s((size_t)n + 1, L'\0');
     GetWindowTextW(h, s.data(), n + 1);
     s.resize(n);
     return s;
 }
-static void SetEditText(HWND h, const std::wstring& s) { SetWindowTextW(h, s.c_str()); }
+static void SetEditText(HWND h, const std::wstring& s) {
+    SetWindowTextW(h, s.c_str());
+}
 
 static void CopyToClipboard(HWND owner, const std::wstring& text) {
-    if (!OpenClipboard(owner)) return;
+    if (!OpenClipboard(owner))
+        return;
     EmptyClipboard();
     size_t bytes = (text.size() + 1) * sizeof(wchar_t);
     HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
@@ -38,11 +42,17 @@ static void CopyToClipboard(HWND owner, const std::wstring& text) {
 }
 
 static bool PasteFromClipboard(HWND owner, std::wstring& out) {
-    if (!OpenClipboard(owner)) return false;
+    if (!OpenClipboard(owner))
+        return false;
     HANDLE h = GetClipboardData(CF_UNICODETEXT);
     if (h) {
         const wchar_t* p = (const wchar_t*)GlobalLock(h);
-        if (p) { out = p; GlobalUnlock(h); CloseClipboard(); return true; }
+        if (p) {
+            out = p;
+            GlobalUnlock(h);
+            CloseClipboard();
+            return true;
+        }
         GlobalUnlock(h);
     }
     CloseClipboard();
@@ -59,12 +69,13 @@ HWND BuildConvertPage(Ui& ui) {
     HWND page = MkPage(ui);
     InputSettings& s = ui.ctx.settings;
     int base = PAGE_CONVERT * 1000;
-    const int ID_MODE = 1, ID_SRC = 2, ID_DST = 3, ID_PASTE = 4, ID_RUN = 5,
-        ID_COPY = 6, ID_CLIP = 7, ID_HIST = 8, ID_HISTCPY = 9, ID_HISTCLR = 10;
+    const int ID_MODE = 1, ID_SRC = 2, ID_DST = 3, ID_PASTE = 4, ID_RUN = 5, ID_COPY = 6, ID_CLIP = 7,
+              ID_HIST = 8, ID_HISTCPY = 9, ID_HISTCLR = 10;
 
     MkLabel(ui, page, L"Chế độ:", 16, 16, 60, 20);
     HWND mode = MkCombo(ui, page, 80, 14, 320, 200, base + ID_MODE);
-    for (int i = 0; i < 7; i++) SendMessageW(mode, CB_ADDSTRING, 0, (LPARAM)ConvertModeNames[i]);
+    for (int i = 0; i < 7; i++)
+        SendMessageW(mode, CB_ADDSTRING, 0, (LPARAM)ConvertModeNames[i]);
     SendMessageW(mode, CB_SETCURSEL, s.ConvertMode, 0);
     ui.On(base + ID_MODE, [&, mode]() {
         int sel = (int)SendMessageW(mode, CB_GETCURSEL, 0, 0);
@@ -87,24 +98,34 @@ HWND BuildConvertPage(Ui& ui) {
         for (auto& e : s.ClipHistory) {
             std::wstring line = e.second;
             std::wstring flat;
-            for (wchar_t c : line) flat += (c == L'\r' || c == L'\n') ? L' ' : c;
-            if (flat.size() > 90) flat = flat.substr(0, 90) + L"…";
+            for (wchar_t c : line)
+                flat += (c == L'\r' || c == L'\n') ? L' ' : c;
+            if (flat.size() > 90)
+                flat = flat.substr(0, 90) + L"…";
             SendMessageW(hist, LB_ADDSTRING, 0, (LPARAM)flat.c_str());
         }
     };
     histReload();
     auto histAdd = [&](const std::wstring& in, const std::wstring& out) {
-        if (out.empty()) return;
+        if (out.empty())
+            return;
         for (auto it = s.ClipHistory.begin(); it != s.ClipHistory.end(); ++it)
-            if (it->second == out) { s.ClipHistory.erase(it); break; }
+            if (it->second == out) {
+                s.ClipHistory.erase(it);
+                break;
+            }
         s.ClipHistory.insert(s.ClipHistory.begin(), {in, out});
-        if (s.ClipHistory.size() > 10) s.ClipHistory.resize(10);
+        if (s.ClipHistory.size() > 10)
+            s.ClipHistory.resize(10);
         ui.Save();
         histReload();
     };
     auto histPick = [&]() {
         int sel = (int)SendMessageW(hist, LB_GETCURSEL, 0, 0);
-        if (sel < 0 || sel >= (int)s.ClipHistory.size()) { SetStatus(ui, L"Chưa chọn mục lịch sử."); return; }
+        if (sel < 0 || sel >= (int)s.ClipHistory.size()) {
+            SetStatus(ui, L"Chưa chọn mục lịch sử.");
+            return;
+        }
         CopyToClipboard(ui.window, s.ClipHistory[sel].second);
         SetEditText(dst, s.ClipHistory[sel].second);
         SetStatus(ui, L"Đã chép lại kết quả trong lịch sử.");
@@ -130,12 +151,18 @@ HWND BuildConvertPage(Ui& ui) {
     ui.On(base + ID_RUN, run);
     ui.On(base + ID_PASTE, [&, src]() {
         std::wstring t;
-        if (PasteFromClipboard(ui.window, t)) { SetEditText(src, t); SetStatus(ui, L"Đã dán từ clipboard."); }
-        else SetStatus(ui, L"Clipboard không có văn bản.");
+        if (PasteFromClipboard(ui.window, t)) {
+            SetEditText(src, t);
+            SetStatus(ui, L"Đã dán từ clipboard.");
+        } else
+            SetStatus(ui, L"Clipboard không có văn bản.");
     });
     ui.On(base + ID_COPY, [&, dst]() {
         std::wstring t = GetEditText(dst);
-        if (t.empty()) { SetStatus(ui, L"Chưa có kết quả."); return; }
+        if (t.empty()) {
+            SetStatus(ui, L"Chưa có kết quả.");
+            return;
+        }
         CopyToClipboard(ui.window, t);
         SetStatus(ui, L"Đã sao chép kết quả.");
     });
@@ -147,7 +174,8 @@ HWND BuildConvertPage(Ui& ui) {
             CopyToClipboard(ui.window, out);
             histAdd(t, out);
             SetStatus(ui, L"Đã chuyển nội dung clipboard.");
-        } else SetStatus(ui, L"Clipboard không có văn bản.");
+        } else
+            SetStatus(ui, L"Clipboard không có văn bản.");
     });
     return page;
 }
@@ -169,10 +197,12 @@ static void SnippetsReload(SnippetPageState* st, const std::wstring& filter) {
         auto& s = st->ws->Personal.Snippets[i];
         if (!key.empty()) {
             std::wstring hay = SearchKey(s.Title + L" " + s.Group + L" " + s.Alias + L" " + s.Body);
-            if (hay.find(key) == std::wstring::npos) continue;
+            if (hay.find(key) == std::wstring::npos)
+                continue;
         }
         std::wstring row = s.Title;
-        if (!s.Group.empty()) row += L"  ·  " + s.Group;
+        if (!s.Group.empty())
+            row += L"  ·  " + s.Group;
         SendMessageW(st->list, LB_ADDSTRING, 0, (LPARAM)row.c_str());
         st->shownIdx.push_back((int)i);
     }
@@ -184,7 +214,8 @@ static void SnippetsReload(SnippetPageState* st, const std::wstring& filter) {
 
 static Snippet* SnippetsSelected(SnippetPageState* st) {
     int sel = (int)SendMessageW(st->list, LB_GETCURSEL, 0, 0);
-    if (sel < 0 || sel >= (int)st->shownIdx.size()) return nullptr;
+    if (sel < 0 || sel >= (int)st->shownIdx.size())
+        return nullptr;
     return &st->ws->Personal.Snippets[st->shownIdx[sel]];
 }
 
@@ -196,46 +227,55 @@ static void FillAndCopy(Ui& ui, const Snippet& snip) {
         SetStatus(ui, L"Đã sao chép mẫu — dán bằng Ctrl+V.");
         return;
     }
-    struct Field { HWND edit; std::wstring name; };
+    struct Field {
+        HWND edit;
+        std::wstring name;
+    };
     std::vector<Field> edits;
     int dlgH = 70 + (int)fields.size() * 48;
     HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_TOPMOST, L"ICTCKeyPage",
-        (L"Điền trường — " + snip.Title).c_str(),
-        WS_POPUP | WS_CAPTION | WS_SYSMENU,
-        CW_USEDEFAULT, CW_USEDEFAULT, 420, dlgH, ui.window, nullptr,
-        GetModuleHandleW(nullptr), nullptr);
+                               (L"Điền trường — " + snip.Title).c_str(), WS_POPUP | WS_CAPTION | WS_SYSMENU,
+                               CW_USEDEFAULT, CW_USEDEFAULT, 420, dlgH, ui.window, nullptr,
+                               GetModuleHandleW(nullptr), nullptr);
     int y = 16;
     for (auto& f : fields) {
-        HWND label = CreateWindowExW(0, L"STATIC", f.c_str(), WS_CHILD | WS_VISIBLE,
-            12, y, 380, 18, dlg, nullptr, GetModuleHandleW(nullptr), nullptr);
+        HWND label = CreateWindowExW(0, L"STATIC", f.c_str(), WS_CHILD | WS_VISIBLE, 12, y, 380, 18, dlg,
+                                     nullptr, GetModuleHandleW(nullptr), nullptr);
         (void)label;
-        HWND edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-            WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 12, y + 20, 380, 22, dlg,
-            (HMENU)(INT_PTR)(200 + edits.size()), GetModuleHandleW(nullptr), nullptr);
+        HWND edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                                    12, y + 20, 380, 22, dlg, (HMENU)(INT_PTR)(200 + edits.size()),
+                                    GetModuleHandleW(nullptr), nullptr);
         edits.push_back({edit, f});
         y += 46;
     }
-    HWND ok = CreateWindowExW(0, L"BUTTON", L"Chép", BS_PUSHBUTTON | WS_CHILD | WS_VISIBLE,
-        220, y + 8, 90, 30, dlg, (HMENU)IDOK, GetModuleHandleW(nullptr), nullptr);
-    HWND cancel = CreateWindowExW(0, L"BUTTON", L"Huỷ", BS_PUSHBUTTON | WS_CHILD | WS_VISIBLE,
-        320, y + 8, 80, 30, dlg, (HMENU)IDCANCEL, GetModuleHandleW(nullptr), nullptr);
-    (void)ok; (void)cancel;
+    HWND ok = CreateWindowExW(0, L"BUTTON", L"Chép", BS_PUSHBUTTON | WS_CHILD | WS_VISIBLE, 220, y + 8, 90,
+                              30, dlg, (HMENU)IDOK, GetModuleHandleW(nullptr), nullptr);
+    HWND cancel = CreateWindowExW(0, L"BUTTON", L"Huỷ", BS_PUSHBUTTON | WS_CHILD | WS_VISIBLE, 320, y + 8, 80,
+                                  30, dlg, (HMENU)IDCANCEL, GetModuleHandleW(nullptr), nullptr);
+    (void)ok;
+    (void)cancel;
     ShowWindow(dlg, SW_SHOW);
     MSG m;
     bool done = false, accepted = false;
     while (!done && GetMessageW(&m, nullptr, 0, 0)) {
         // Chỉ xử lý message của dlg hoặc thread
         if (m.message == WM_COMMAND && (HWND)m.hwnd == dlg) {
-            if (LOWORD(m.wParam) == IDOK) { accepted = true; done = true; }
-            if (LOWORD(m.wParam) == IDCANCEL) done = true;
+            if (LOWORD(m.wParam) == IDOK) {
+                accepted = true;
+                done = true;
+            }
+            if (LOWORD(m.wParam) == IDCANCEL)
+                done = true;
         }
-        if (m.message == WM_CLOSE && (HWND)m.hwnd == dlg) done = true;
+        if (m.message == WM_CLOSE && (HWND)m.hwnd == dlg)
+            done = true;
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
     if (accepted) {
         std::vector<std::pair<std::wstring, std::wstring>> values;
-        for (auto& f : edits) values.push_back({f.name, GetEditText(f.edit)});
+        for (auto& f : edits)
+            values.push_back({f.name, GetEditText(f.edit)});
         CopyToClipboard(ui.window, RenderSnippet(snip.Body, values));
         SetStatus(ui, L"Đã chép mẫu đã điền trường.");
     }
@@ -245,8 +285,8 @@ static void FillAndCopy(Ui& ui, const Snippet& snip) {
 HWND BuildSnippetsPage(Ui& ui) {
     HWND page = MkPage(ui);
     int base = PAGE_SNIPPETS * 1000;
-    const int ID_SEARCH = 1, ID_LIST = 2, ID_COPY = 3, ID_FILL = 4, ID_ADD = 5,
-        ID_DEL = 6, ID_IMPORT = 7, ID_EXPORT = 8, ID_LINKS = 9, ID_LINKURL = 10, ID_LINKADD = 11;
+    const int ID_SEARCH = 1, ID_LIST = 2, ID_COPY = 3, ID_FILL = 4, ID_ADD = 5, ID_DEL = 6, ID_IMPORT = 7,
+              ID_EXPORT = 8, ID_LINKS = 9, ID_LINKURL = 10, ID_LINKADD = 11;
 
     auto* st = new SnippetPageState();
     st->ui = &ui;
@@ -272,17 +312,24 @@ HWND BuildSnippetsPage(Ui& ui) {
     ui.On(base + ID_SEARCH, [st]() { SnippetsReload(st, GetEditText(st->search)); });
     ui.On(base + ID_LIST, [st]() {
         Snippet* s = SnippetsSelected(st);
-        if (s) SetEditText(st->detail, s->Title + L"\r\n\r\n" + s->Body);
+        if (s)
+            SetEditText(st->detail, s->Title + L"\r\n\r\n" + s->Body);
     });
     ui.On(base + ID_COPY, [st]() {
         Snippet* s = SnippetsSelected(st);
-        if (!s) { SetStatus(*st->ui, L"Chưa chọn mẫu."); return; }
+        if (!s) {
+            SetStatus(*st->ui, L"Chưa chọn mẫu.");
+            return;
+        }
         CopyToClipboard(st->ui->window, RenderSnippet(s->Body, {}));
         SetStatus(*st->ui, L"Đã sao chép mẫu — dán bằng Ctrl+V.");
     });
     ui.On(base + ID_FILL, [st]() {
         Snippet* s = SnippetsSelected(st);
-        if (!s) { SetStatus(*st->ui, L"Chưa chọn mẫu."); return; }
+        if (!s) {
+            SetStatus(*st->ui, L"Chưa chọn mẫu.");
+            return;
+        }
         FillAndCopy(*st->ui, *s);
     });
     ui.On(base + ID_ADD, [st]() {
@@ -305,10 +352,14 @@ HWND BuildSnippetsPage(Ui& ui) {
     ui.On(base + ID_DEL, [st]() {
         Ui& ui = *st->ui;
         Snippet* s = SnippetsSelected(st);
-        if (!s) return;
+        if (!s)
+            return;
         auto& vec = st->ws->Personal.Snippets;
         for (size_t i = 0; i < vec.size(); i++) {
-            if (&vec[i] == s) { vec.erase(vec.begin() + i); break; }
+            if (&vec[i] == s) {
+                vec.erase(vec.begin() + i);
+                break;
+            }
         }
         SaveWorkspaceFile();
         SnippetsReload(st, GetEditText(st->search));
@@ -318,15 +369,21 @@ HWND BuildSnippetsPage(Ui& ui) {
         Ui& ui = *st->ui;
         wchar_t path[MAX_PATH] = L"";
         OPENFILENAMEW ofn{};
-        ofn.lStructSize = sizeof(ofn); ofn.hwndOwner = ui.window;
-        ofn.lpstrFile = path; ofn.nMaxFile = MAX_PATH;
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = ui.window;
+        ofn.lpstrFile = path;
+        ofn.nMaxFile = MAX_PATH;
         ofn.lpstrFilter = L"JSON (*.json)\0*.json\0Tất cả\0*.*\0";
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
-        if (!GetOpenFileNameW(&ofn)) return;
-        Catalog c; std::wstring err;
+        if (!GetOpenFileNameW(&ofn))
+            return;
+        Catalog c;
+        std::wstring err;
         if (LoadCatalogJson(path, c, err)) {
-            for (auto& s : c.Snippets) st->ws->Personal.Snippets.push_back(s);
-            for (auto& l : c.Links) st->ws->Personal.Links.push_back(l);
+            for (auto& s : c.Snippets)
+                st->ws->Personal.Snippets.push_back(s);
+            for (auto& l : c.Links)
+                st->ws->Personal.Links.push_back(l);
             SaveWorkspaceFile();
             SnippetsReload(st, L"");
             SetStatus(ui, L"Đã nhập danh mục.");
@@ -339,14 +396,19 @@ HWND BuildSnippetsPage(Ui& ui) {
         Catalog c = st->ws->Personal;
         wchar_t path[MAX_PATH] = L"danh-muc.json";
         OPENFILENAMEW ofn{};
-        ofn.lStructSize = sizeof(ofn); ofn.hwndOwner = ui.window;
-        ofn.lpstrFile = path; ofn.nMaxFile = MAX_PATH;
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = ui.window;
+        ofn.lpstrFile = path;
+        ofn.nMaxFile = MAX_PATH;
         ofn.lpstrFilter = L"JSON (*.json)\0*.json\0";
         ofn.lpstrDefExt = L"json";
         ofn.Flags = OFN_OVERWRITEPROMPT;
-        if (!GetSaveFileNameW(&ofn)) return;
-        if (SaveCatalogJson(path, c)) SetStatus(ui, L"Đã xuất danh mục.");
-        else MessageBoxW(ui.window, L"Không ghi được tệp.", L"ICTC Key", MB_ICONWARNING);
+        if (!GetSaveFileNameW(&ofn))
+            return;
+        if (SaveCatalogJson(path, c))
+            SetStatus(ui, L"Đã xuất danh mục.");
+        else
+            MessageBoxW(ui.window, L"Không ghi được tệp.", L"ICTC Key", MB_ICONWARNING);
     });
     ui.On(base + ID_LINKADD, [st]() {
         Ui& ui = *st->ui;
@@ -367,8 +429,8 @@ HWND BuildSnippetsPage(Ui& ui) {
         Ui& ui = *st->ui;
         int sel = (int)SendMessageW(st->linkList, LB_GETCURSEL, 0, 0);
         if (sel >= 0 && sel < (int)st->ws->Personal.Links.size()) {
-            ShellExecuteW(ui.window, L"open", st->ws->Personal.Links[sel].Url.c_str(),
-                nullptr, nullptr, SW_SHOWNORMAL);
+            ShellExecuteW(ui.window, L"open", st->ws->Personal.Links[sel].Url.c_str(), nullptr, nullptr,
+                          SW_SHOWNORMAL);
         }
     });
 
@@ -385,8 +447,8 @@ struct ReviewPageState {
 HWND BuildReviewPage(Ui& ui) {
     HWND page = MkPage(ui);
     int base = PAGE_REVIEW * 1000;
-    const int ID_SRC = 1, ID_RUN = 2, ID_LIST = 3, ID_APPLY = 4, ID_COPY = 5, ID_PASTE = 6,
-        ID_ADDWORD = 7, ID_EXPORT = 8, ID_APPLYALL = 9;
+    const int ID_SRC = 1, ID_RUN = 2, ID_LIST = 3, ID_APPLY = 4, ID_COPY = 5, ID_PASTE = 6, ID_ADDWORD = 7,
+              ID_EXPORT = 8, ID_APPLYALL = 9;
 
     auto* st = new ReviewPageState();
     HWND src = MkEdit(ui, page, L"", 16, 14, 504, 110, base + ID_SRC, true);
@@ -405,17 +467,19 @@ HWND BuildReviewPage(Ui& ui) {
         st->current = ReviewText(st->currentText);
         SendMessageW(list, LB_RESETCONTENT, 0, 0);
         for (auto& s : st->current) {
-            std::wstring row = L"[" + s.group + L"] " +
+            std::wstring row =
+                L"[" + s.group + L"] " +
                 (s.original.empty() ? L"(khoảng trắng) → bỏ" : s.original + L"  →  " + s.replacement);
             SendMessageW(list, LB_ADDSTRING, 0, (LPARAM)row.c_str());
         }
-        SetStatus(ui, st->current.empty() ? L"Không tìm thấy vấn đề." :
-            (std::to_wstring(st->current.size()) + L" gợi ý.").c_str());
+        SetStatus(ui, st->current.empty() ? L"Không tìm thấy vấn đề."
+                                          : (std::to_wstring(st->current.size()) + L" gợi ý.").c_str());
     };
     ui.On(base + ID_RUN, run);
     ui.On(base + ID_PASTE, [&, src]() {
         std::wstring t;
-        if (PasteFromClipboard(ui.window, t)) SetEditText(src, t);
+        if (PasteFromClipboard(ui.window, t))
+            SetEditText(src, t);
     });
     ui.On(base + ID_COPY, [&, src]() {
         CopyToClipboard(ui.window, GetEditText(src));
@@ -423,27 +487,31 @@ HWND BuildReviewPage(Ui& ui) {
     });
     ui.On(base + ID_APPLY, [&, src, list, st, run]() {
         int sel = (int)SendMessageW(list, LB_GETCURSEL, 0, 0);
-        if (sel < 0 || sel >= (int)st->current.size()) { SetStatus(ui, L"Chưa chọn gợi ý."); return; }
+        if (sel < 0 || sel >= (int)st->current.size()) {
+            SetStatus(ui, L"Chưa chọn gợi ý.");
+            return;
+        }
         auto& sg = st->current[sel];
         st->currentText = st->currentText.substr(0, sg.start) + sg.replacement +
-            st->currentText.substr(sg.start + sg.original.size());
+                          st->currentText.substr(sg.start + sg.original.size());
         SetEditText(src, st->currentText);
         run();
     });
     // Áp dụng tất cả gợi ý: áp dụng ngược từ cuối để không lệch offset
     ui.On(base + ID_APPLYALL, [&, src, list, st, run]() {
-        if (st->current.empty()) { SetStatus(ui, L"Không có gợi ý nào."); return; }
+        if (st->current.empty()) {
+            SetStatus(ui, L"Không có gợi ý nào.");
+            return;
+        }
         std::wstring text = GetEditText(src);
         // Áp dụng từ cuối về đầu để offset không bị dịch
         auto sorted = st->current;
-        std::sort(sorted.begin(), sorted.end(), [](const Suggestion& a, const Suggestion& b) {
-            return a.start > b.start;
-        });
+        std::sort(sorted.begin(), sorted.end(),
+                  [](const Suggestion& a, const Suggestion& b) { return a.start > b.start; });
         int applied = 0;
         for (auto& sg : sorted) {
             if (sg.start + (int)sg.original.size() <= (int)text.size()) {
-                text = text.substr(0, sg.start) + sg.replacement +
-                    text.substr(sg.start + sg.original.size());
+                text = text.substr(0, sg.start) + sg.replacement + text.substr(sg.start + sg.original.size());
                 applied++;
             }
         }
@@ -454,16 +522,28 @@ HWND BuildReviewPage(Ui& ui) {
     });
     ui.On(base + ID_ADDWORD, [&, list, st]() {
         int sel = (int)SendMessageW(list, LB_GETCURSEL, 0, 0);
-        if (sel < 0 || sel >= (int)st->current.size()) { SetStatus(ui, L"Chưa chọn gợi ý."); return; }
+        if (sel < 0 || sel >= (int)st->current.size()) {
+            SetStatus(ui, L"Chưa chọn gợi ý.");
+            return;
+        }
         std::wstring w = st->current[sel].original;
-        if (w.empty()) w = st->current[sel].replacement;
-        while (!w.empty() && iswspace(w.back())) w.pop_back();
+        if (w.empty())
+            w = st->current[sel].replacement;
+        while (!w.empty() && iswspace(w.back()))
+            w.pop_back();
         size_t b = w.find_first_not_of(L" \t");
-        if (b != std::wstring::npos) w = w.substr(b);
-        if (w.empty() || w.size() > 64) { SetStatus(ui, L"Không có từ hợp lệ để thêm."); return; }
+        if (b != std::wstring::npos)
+            w = w.substr(b);
+        if (w.empty() || w.size() > 64) {
+            SetStatus(ui, L"Không có từ hợp lệ để thêm.");
+            return;
+        }
         auto& words = ui.ctx.settings.UserWords;
         for (auto& e : words)
-            if (_wcsicmp(e.c_str(), w.c_str()) == 0) { SetStatus(ui, L"Từ đã có trong từ điển."); return; }
+            if (_wcsicmp(e.c_str(), w.c_str()) == 0) {
+                SetStatus(ui, L"Từ đã có trong từ điển.");
+                return;
+            }
         words.push_back(w);
         ui.Save();
         SetProofreaderUserWords(words);
@@ -471,32 +551,46 @@ HWND BuildReviewPage(Ui& ui) {
     });
     // Export báo cáo ra file TXT/CSV
     ui.On(base + ID_EXPORT, [&, st]() {
-        if (st->current.empty()) { SetStatus(ui, L"Chưa có gợi ý. Bấm Kiểm tra trước."); return; }
+        if (st->current.empty()) {
+            SetStatus(ui, L"Chưa có gợi ý. Bấm Kiểm tra trước.");
+            return;
+        }
         wchar_t path[MAX_PATH] = L"bao-cao-ra-soat.txt";
         OPENFILENAMEW ofn{};
-        ofn.lStructSize = sizeof(ofn); ofn.hwndOwner = ui.window;
-        ofn.lpstrFile = path; ofn.nMaxFile = MAX_PATH;
+        ofn.lStructSize = sizeof(ofn);
+        ofn.hwndOwner = ui.window;
+        ofn.lpstrFile = path;
+        ofn.nMaxFile = MAX_PATH;
         ofn.lpstrFilter = L"Văn bản (*.txt)\0*.txt\0CSV (*.csv)\0*.csv\0";
         ofn.lpstrDefExt = L"txt";
         ofn.Flags = OFN_OVERWRITEPROMPT;
-        if (!GetSaveFileNameW(&ofn)) return;
+        if (!GetSaveFileNameW(&ofn))
+            return;
         bool csv = path[wcslen(path) - 1] == L'v'; // .csv
         FILE* f = _wfopen(path, L"w, ccs=UTF-8");
-        if (!f) { MessageBoxW(ui.window, L"Không ghi được tệp.", L"ICTC Key", MB_ICONWARNING); return; }
-        if (csv) fwprintf(f, L"STT,Nhóm,Gốc,Thay thế,Lý do\n");
-        else fwprintf(f, L"BÁO CÁO RÀ SOÁT VĂN BẢN\n%s\nTổng: %zu gợi ý\n\n",
-            st->currentText.empty() ? L"" : st->currentText.substr(0, 60).c_str(), st->current.size());
+        if (!f) {
+            MessageBoxW(ui.window, L"Không ghi được tệp.", L"ICTC Key", MB_ICONWARNING);
+            return;
+        }
+        if (csv)
+            fwprintf(f, L"STT,Nhóm,Gốc,Thay thế,Lý do\n");
+        else
+            fwprintf(f, L"BÁO CÁO RÀ SOÁT VĂN BẢN\n%s\nTổng: %zu gợi ý\n\n",
+                     st->currentText.empty() ? L"" : st->currentText.substr(0, 60).c_str(),
+                     st->current.size());
         int n = 1;
         for (auto& s : st->current) {
             if (csv)
-                fwprintf(f, L"%d,%s,%s,%s,%s\n", n++, s.group.c_str(),
-                    s.original.c_str(), s.replacement.c_str(), s.reason.c_str());
+                fwprintf(f, L"%d,%s,%s,%s,%s\n", n++, s.group.c_str(), s.original.c_str(),
+                         s.replacement.c_str(), s.reason.c_str());
             else
-                fwprintf(f, L"%d. [%s] \"%s\"  →  \"%s\"\n   %s\n\n", n++,
-                    s.group.c_str(), s.original.c_str(), s.replacement.c_str(), s.reason.c_str());
+                fwprintf(f, L"%d. [%s] \"%s\"  →  \"%s\"\n   %s\n\n", n++, s.group.c_str(),
+                         s.original.c_str(), s.replacement.c_str(), s.reason.c_str());
         }
         fclose(f);
-        SetStatus(ui, (std::wstring(L"Đã xuất ") + std::to_wstring(st->current.size()) + L" gợi ý ra tệp.").c_str());
+        SetStatus(
+            ui,
+            (std::wstring(L"Đã xuất ") + std::to_wstring(st->current.size()) + L" gợi ý ra tệp.").c_str());
     });
     return page;
 }

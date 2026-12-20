@@ -1,5 +1,6 @@
 ﻿param(
-    [string]$CompilerPath
+    [string]$CompilerPath,
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,10 +24,18 @@ if (!$CompilerPath -or !(Test-Path -LiteralPath $CompilerPath -PathType Leaf)) {
     throw 'Cần Inno Setup 7. Truyền đường dẫn ISCC.exe qua -CompilerPath nếu cần.'
 }
 
+# Ưu tiên -Version; nếu không có thì lấy từ tag git gần nhất (bỏ chữ v đầu).
+if (!$Version) {
+    $tag = git -C $PSScriptRoot describe --tags --abbrev=0 2>$null
+    if ($tag) { $Version = $tag.TrimStart('v') }
+}
+$versionDefine = ''
+if ($Version) { $versionDefine = "/DAppVersion=$Version" }
+
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('ICTCKey.SetupBuild.' + [Guid]::NewGuid().ToString('N'))
 try {
     & (Join-Path $PSScriptRoot 'build.ps1') -OutputPath $stage | Out-Host
-    & $CompilerPath /Qp "/DAppBuildDir=$stage" (Join-Path $PSScriptRoot 'installer\ICTCKey.iss')
+    & $CompilerPath /Qp $versionDefine "/DAppBuildDir=$stage" (Join-Path $PSScriptRoot 'installer\ICTCKey.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Biên dịch bộ cài ICTC Key thất bại.' }
 } finally {
     foreach ($name in 'ICTCKey.exe', 'ICTCKey.exe.config') {

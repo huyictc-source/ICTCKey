@@ -8,8 +8,18 @@ enum class InputMethod { Telex = 0, Vni = 1, SimpleTelex = 2 };
 
 // 11 tác vụ phím Telex có thể tùy biến (giống keymap.txt của UniKey).
 enum TelexAct {
-    TA_TONE0 = 0, TA_TONE1, TA_TONE2, TA_TONE3, TA_TONE4, TA_TONE5,
-    TA_ROOF_A, TA_ROOF_E, TA_ROOF_O, TA_HOOK, TA_DMARK, TA_COUNT
+    TA_TONE0 = 0,
+    TA_TONE1,
+    TA_TONE2,
+    TA_TONE3,
+    TA_TONE4,
+    TA_TONE5,
+    TA_ROOF_A,
+    TA_ROOF_E,
+    TA_ROOF_O,
+    TA_HOOK,
+    TA_DMARK,
+    TA_COUNT
 };
 
 // Bộ biến đổi phím → tiếng Việt. Thuần logic, không phụ thuộc hook Windows.
@@ -41,8 +51,8 @@ public:
 
 private:
     struct Letter {
-        wchar_t Base = 0;   // chữ thường không dấu, hoặc chữ số/ký tự thường
-        int Mark = 0;       // 0 không, 1 mũ (â ê ô), 2 trăng (ă), 3 râu (ơ ư), 4 gạch (đ)
+        wchar_t Base = 0; // chữ thường không dấu, hoặc chữ số/ký tự thường
+        int Mark = 0;     // 0 không, 1 mũ (â ê ô), 2 trăng (ă), 3 râu (ơ ư), 4 gạch (đ)
         bool Upper = false;
         bool Quick = false; // đã dùng để gõ nhanh, không ghép tiếp
     };
