@@ -44,25 +44,30 @@ HWND BuildSystemPage(Ui& ui) {
     y += 28;
     bool startup = false;
     try { startup = GetRunAtStartup(); } catch (...) {}
-    MkCheck(ui, page, L"Khởi động cùng Windows", 16, y, 300, 22, base + ID_STARTUP, startup);
-    ui.On(base + ID_STARTUP, [&, page]() {
-        bool v = SendMessageW(GetDlgItem(page, base + ID_STARTUP), BM_GETCHECK, 0, 0) == BST_CHECKED;
+    HWND twStartup = MkToggleRow(ui, page,
+        L"Khởi động cùng Windows", L"Tự khởi động khi đăng nhập.",
+        16, y, 500, 54, base + ID_STARTUP, startup);
+    ui.On(base + ID_STARTUP, [&, twStartup]() {
+        bool v = ToggleRowValue(twStartup);
         SetRunAtStartup(v, ui.ctx.exePath);
     });
-    y += 30;
-    MkCheck(ui, page, L"Mở thu nhỏ ở khay hệ thống khi khởi động", 16, y, 400, 22,
-        base + ID_MINIMIZED, s.StartMinimized);
-    ui.On(base + ID_MINIMIZED, [&, page]() {
-        s.StartMinimized = SendMessageW(GetDlgItem(page, base + ID_MINIMIZED), BM_GETCHECK, 0, 0) == BST_CHECKED;
+    y += 60;
+    HWND twMin = MkToggleRow(ui, page,
+        L"Mở thu nhỏ ở khay hệ thống", L"Khi khởi động, không hiện cửa sổ.",
+        16, y, 500, 54, base + ID_MINIMIZED, s.StartMinimized);
+    ui.On(base + ID_MINIMIZED, [&, twMin]() {
+        s.StartMinimized = ToggleRowValue(twMin);
         ui.Save();
     });
-    y += 30;
-    MkCheck(ui, page, L"Đóng cửa sổ thì thu xuống khay", 16, y, 300, 22, base + ID_TRAY, s.CloseToTray);
-    ui.On(base + ID_TRAY, [&, page]() {
-        s.CloseToTray = SendMessageW(GetDlgItem(page, base + ID_TRAY), BM_GETCHECK, 0, 0) == BST_CHECKED;
+    y += 60;
+    HWND twTray = MkToggleRow(ui, page,
+        L"Đóng cửa sổ thì thu xuống khay", L"Nút X không thoát ứng dụng.",
+        16, y, 500, 54, base + ID_TRAY, s.CloseToTray);
+    ui.On(base + ID_TRAY, [&, twTray]() {
+        s.CloseToTray = ToggleRowValue(twTray);
         ui.Save();
     });
-    y += 44;
+    y += 68;
 
     MkHeader(ui, page, L"Dữ liệu", 16, y, 400);
     y += 28;

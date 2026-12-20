@@ -61,10 +61,20 @@ static std::set<HWND> g_accentBars;  // gạch accent đầu tiêu đề nhóm
 HWND g_hotItem = nullptr;    // owner-draw button đang hover
 WNDPROC g_btnProc = nullptr;  // proc gốc của class BUTTON (để subclass)
 
+static std::set<HWND> g_toggleRows; // ToggleRow owner-draw windows
+static std::map<HWND, bool> g_toggleState;
+static std::map<HWND, std::wstring> g_toggleLabel;
+static std::map<HWND, std::wstring> g_toggleDesc;
+
+// Forward declaration toàn cục — định nghĩa nằm sau MkToggleRow (xem cuối anonymous namespace).
+
 constexpr int ID_MODE_PILL = 90001, ID_POWER_BTN = 90002;
 constexpr int NAV_BASE = 10000;
 constexpr int ID_NAVPANEL = 89998, ID_CONTENT = 89997, ID_STATUSBAR = 89996;
 } // namespace
+
+// Forward declaration toàn cục — định nghĩa thật nằm sau MkToggleRow.
+LRESULT CALLBACK OdsButtonProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l);
 
 // ---------- Ui ----------
 
@@ -151,6 +161,24 @@ HWND MkCheck(Ui& ui, HWND parent, const wchar_t* text, int x, int y, int w, int 
     HWND c = MkControl(parent, L"BUTTON", text, BS_AUTOCHECKBOX, x, y, w, h, id, ui);
     if (c && checked) SendMessageW(c, BM_SETCHECK, BST_CHECKED, 0);
     return c;
+}
+
+HWND MkToggleRow(Ui& ui, HWND parent, const wchar_t* label, const wchar_t* desc,
+    int x, int y, int w, int h, int id, bool on)
+{
+    HWND btn = MkControl(parent, L"BUTTON", L"", BS_OWNERDRAW | BS_NOTIFY, x, y, w, h, id, ui);
+    if (!btn) return nullptr;
+    g_toggleRows.insert(btn);
+    g_toggleState[btn] = on;
+    g_toggleLabel[btn] = label ? label : L"";
+    g_toggleDesc[btn]  = desc  ? desc  : L"";
+    // Subclass for hover
+    if (!g_btnProc) g_btnProc = (WNDPROC)GetClassLongPtrW(btn, GCLP_WNDPROC);
+    SetWindowLongPtrW(btn, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&OdsButtonProc));    return btn;
+}
+
+bool ToggleRowValue(HWND btn) {
+    return g_toggleState.count(btn) ? g_toggleState[btn] : false;
 }
 
 HWND MkEdit(Ui& ui, HWND parent, const wchar_t* text, int x, int y, int w, int h, int id,
@@ -302,6 +330,68 @@ static void RoundFrame(HDC dc, const RECT& rc, int rad, COLORREF color, int penW
     SelectObject(dc, op); SelectObject(dc, on); DeleteObject(p);
 }
 
+// ---------- ToggleRow owner-draw ----------
+// Row card: label trái + mô tả nhỏ + toggle pill phải, giống C# SettingRow.
+static void DrawToggleRow(HDC dc, const RECT& rc, HWND btn, bool hot, Ui& ui) {
+    bool on = g_toggleState.count(btn) ? g_toggleState[btn] : false;
+    // Nền card
+    COLORREF bg = ui.dark ? RGB(36, 38, 46) : RGB(255, 255, 255);
+    COLORREF border = ui.dark ? RGB(60, 64, 76) : RGB(214, 218, 228);
+    if (hot) bg = ui.dark ? RGB(44, 46, 56) : RGB(248, 250, 255);
+    RECT card{rc.left + 1, rc.top + 2, rc.right - 1, rc.bottom - 2};
+    HRGN rgn = CreateRoundRectRgn(card.left, card.top, card.right + 1, card.bottom + 1, SX(7), SX(7));
+    HBRUSH bgBr = CreateSolidBrush(bg);
+    FillRgn(dc, rgn, bgBr); DeleteObject(bgBr);
+    // Border
+    HPEN borderPen = CreatePen(PS_SOLID, 1, border);
+    HGDIOBJ oldPen = SelectObject(dc, borderPen);
+    HGDIOBJ oldBr = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    RoundRect(dc, card.left, card.top, card.right, card.bottom, SX(7), SX(7));
+    SelectObject(dc, oldPen); SelectObject(dc, oldBr); DeleteObject(borderPen);
+    // Text
+    SetBkMode(dc, TRANSPARENT);
+    auto& label = g_toggleLabel[btn];
+    auto& desc  = g_toggleDesc[btn];
+    int tx = rc.left + SX(14);
+    if (!desc.empty()) {
+        RECT lr{tx, rc.top, rc.right - SX(60), rc.top + (rc.bottom - rc.top) / 2 + 2};
+        HGDIOBJ of = SelectObject(dc, ui.fontBold);
+        SetTextColor(dc, ui.cText);
+        DrawTextW(dc, label.c_str(), -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        SelectObject(dc, of);
+        RECT dr{tx, rc.top + (rc.bottom - rc.top) / 2 - 2, rc.right - SX(60), rc.bottom};
+        HGDIOBJ of2 = SelectObject(dc, ui.fontSmall);
+        SetTextColor(dc, ui.cTextDim);
+        DrawTextW(dc, desc.c_str(), -1, &dr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        SelectObject(dc, of2);
+    } else {
+        RECT lr{tx, rc.top, rc.right - SX(60), rc.bottom};
+        HGDIOBJ of = SelectObject(dc, ui.font);
+        SetTextColor(dc, ui.cText);
+        DrawTextW(dc, label.c_str(), -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        SelectObject(dc, of);
+    }
+    // Toggle pill phải: 36x20 px
+    int tw = SX(36), th = SX(20);
+    int tx2 = rc.right - tw - SX(14);
+    int ty = rc.top + (rc.bottom - rc.top - th) / 2;
+    RECT pill{tx2, ty, tx2 + tw, ty + th};
+    COLORREF track = on ? ui.cAccent : (ui.dark ? RGB(72, 76, 88) : RGB(190, 196, 206));
+    HRGN pillRgn = CreateRoundRectRgn(pill.left, pill.top, pill.right + 1, pill.bottom + 1, th, th);
+    HBRUSH pillBr = CreateSolidBrush(track);
+    FillRgn(dc, pillRgn, pillBr); DeleteObject(pillBr); DeleteObject(pillRgn);
+    // Knob
+    int knobD = th - SX(4);
+    int knobX = on ? pill.right - knobD - SX(2) : pill.left + SX(2);
+    int knobY = ty + SX(2);
+    HBRUSH whiteBr = CreateSolidBrush(RGB(255, 255, 255));
+    SelectObject(dc, whiteBr);
+    SelectObject(dc, GetStockObject(NULL_PEN));
+    Ellipse(dc, knobX, knobY, knobX + knobD, knobY + knobD);
+    DeleteObject(whiteBr);
+    DeleteObject(rgn);
+}
+
 void DrawNavItem(HDC dc, const RECT& rc, int page, bool selected, bool hot, Ui& ui) {
     if (selected) RoundFill(dc, rc, SX(8), ui.cSidebarSel);
     else if (hot) RoundFill(dc, rc, SX(8), ui.cSidebarHover);
@@ -424,7 +514,7 @@ LRESULT CALLBACK OdsButtonProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
 
 static void SubclassOds(HWND btn) {
     if (!g_btnProc) g_btnProc = (WNDPROC)GetWindowLongPtrW(btn, GWLP_WNDPROC);
-    SetWindowLongPtrW(btn, GWLP_WNDPROC, (LONG_PTR)OdsButtonProc);
+    SetWindowLongPtrW(btn, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&OdsButtonProc));
 }
 
 // ---------- Cuộn dọc cho cửa sổ trang ----------
@@ -646,6 +736,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             }
             if (id == ID_MODE_PILL) { DrawModePill(dis->hDC, dis->rcItem, ui); return TRUE; }
             if (id == ID_POWER_BTN) { DrawPowerBtn(dis->hDC, dis->rcItem, ui, dis->hwndItem == g_hotItem); return TRUE; }
+            if (dis->CtlType == ODT_BUTTON && g_toggleRows.count(dis->hwndItem)) {
+                DrawToggleRow(dis->hDC, dis->rcItem, dis->hwndItem,
+                    dis->hwndItem == g_hotItem, ui);
+                return TRUE;
+            }
             if (dis->CtlType == ODT_BUTTON && g_ownBtns.count(dis->hwndItem)) {
                 DrawOwnButton(dis->hDC, dis->rcItem, dis->hwndItem,
                     dis->hwndItem == g_hotItem, ui);
@@ -656,8 +751,22 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
         case WM_COMMAND: {
             int id = LOWORD(wParam);
             int code = HIWORD(wParam);
-            if (code == BN_CLICKED && id == ID_MODE_PILL) {
-                if (ui.ctx.hook) ui.ctx.hook->Toggle();
+            if (code == BN_CLICKED && g_ui) {
+                HWND btn = GetDlgItem(g_ui->window, id);
+                if (!btn) { // tìm trong content
+                    btn = GetDlgItem(g_ui->content, id);
+                    HWND child = GetWindow(g_ui->content, GW_CHILD);
+                    while (child && !btn) {
+                        btn = GetDlgItem(child, id);
+                        child = GetWindow(child, GW_HWNDNEXT);
+                    }
+                }
+                if (btn && g_toggleRows.count(btn)) {
+                    g_toggleState[btn] = !g_toggleState[btn];
+                    InvalidateRect(btn, nullptr, TRUE);
+                }
+            }
+            if (code == BN_CLICKED && id == ID_MODE_PILL) {                if (ui.ctx.hook) ui.ctx.hook->Toggle();
                 else ui.ctx.settings.Vietnamese = !ui.ctx.settings.Vietnamese;
                 ui.Save();
                 UpdateVEToggle();

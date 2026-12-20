@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Unit tests (VietEngine, Proofreader)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chạy kiểm tra đơn vị
+        shell: pwsh
+        run: ./tests/check-tests.ps1
+
+  build-csharp:
+    name: Build C# + installer
+    runs-on: windows-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Biên dịch ICTC Key (C#)
+        shell: pwsh
+        run: ./build.ps1
+      - name: Cài Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Build installer C#
+        shell: pwsh
+        run: ./build-setup.ps1
+      - name: Tải lên artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ICTCKey-csharp
+          path: |
+            dist/ICTCKey.exe
+            dist/ICTCKey.exe.config
+            dist/ICTCKey-Setup-*.exe
+          if-no-files-found: error
+
+  build-cpp:
+    name: Build C++ next/
+    runs-on: windows-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài MinGW-w64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: mingw64
+          update: false
+          release: true
+          install: mingw-w64-x86_64-gcc
+      - name: Biên dịch ICTC Key (C++)
+        shell: pwsh
+        run: ./next/build.ps1 -Toolchain 'C:\msys64'
+      - name: Cài Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Build installer C++
+        shell: pwsh
+        run: ./next/build-setup.ps1
+      - name: Tải lên artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ICTCKey-cpp
+          path: |
+            next/dist/ICTCKey.exe
+            next/dist/ICTCKeyCpp-Setup-*.exe
+          if-no-files-found: error

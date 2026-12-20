@@ -31,6 +31,8 @@ namespace ICTCKey
         private readonly Button export_ = MainWindow.ButtonFor("Xuất báo cáo");
         private readonly StatsBar statsBar = new StatsBar();
         private System.Collections.Generic.List<TextSuggestion> lastSuggestions = new System.Collections.Generic.List<TextSuggestion>();
+        private readonly System.Windows.Forms.Timer spinnerTimer = new System.Windows.Forms.Timer { Interval = 200 };
+        private int spinnerStep;
 
         public ReviewPanel()
         {
@@ -119,6 +121,12 @@ namespace ICTCKey
             clear.Click  += (sender, args) => { draft.Clear(); ResetResults(); };
             apply.Click  += (sender, args) => ApplySuggestion();
             applyAll.Click += (sender, args) => ApplyAll();
+            spinnerTimer.Tick += (sender, args) => {
+                spinnerStep = (spinnerStep + 1) % 4;
+                string[] dots = { "Đang kiểm tra.", "Đang kiểm tra..", "Đang kiểm tra...", "Đang kiểm tra.." };
+                status.Text = dots[spinnerStep];
+            };
+            Disposed += (sender, args) => spinnerTimer.Dispose();
             export_.Click += (sender, args) => ExportReport();
             draft.TextChanged += (sender, args) => ResetResults();
             results.SelectedIndexChanged += (sender, args) => ShowSuggestion();
@@ -146,7 +154,12 @@ namespace ICTCKey
 
         private void ReviewDraft()
         {
+            // Spinner: bật cho văn bản > 500 ký tự
+            bool heavy = draft.Text.Length > 500;
+            if (heavy) { spinnerStep = 0; spinnerTimer.Start(); review.Enabled = false; }
             var suggestions = Proofreader.Review(draft.Text);
+            spinnerTimer.Stop();
+            review.Enabled = !String.IsNullOrWhiteSpace(draft.Text);
             results.BeginUpdate();
             results.Items.Clear();
             foreach (var item in suggestions)

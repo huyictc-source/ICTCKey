@@ -59,6 +59,11 @@ HWND MkHeader(Ui& ui, HWND parent, const wchar_t* text, int x, int y, int w,
 HWND MkHint(Ui& ui, HWND parent, const wchar_t* text, int x, int y, int w, int h = 18);
 HWND MkButton(Ui& ui, HWND parent, const wchar_t* text, int x, int y, int w, int h, int id, bool primary = false);
 HWND MkCheck(Ui& ui, HWND parent, const wchar_t* text, int x, int y, int w, int h, int id, bool checked);
+// Toggle row giống C# SettingRow: label + mô tả nhỏ trái, toggle pill phải.
+// Trả HWND; đọc state: g_toggleRows, g_toggleState. height thường = 54.
+HWND MkToggleRow(Ui& ui, HWND parent, const wchar_t* label, const wchar_t* desc,
+    int x, int y, int w, int h, int id, bool on);
+bool ToggleRowValue(HWND btn);
 HWND MkEdit(Ui& ui, HWND parent, const wchar_t* text, int x, int y, int w, int h, int id, bool multiline = false, bool readOnly = false);
 HWND MkCombo(Ui& ui, HWND parent, int x, int y, int w, int h, int id);
 HWND MkList(Ui& ui, HWND parent, int x, int y, int w, int h, int id);

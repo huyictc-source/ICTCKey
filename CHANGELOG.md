@@ -57,3 +57,10 @@
 ## [0.5.x] — trước 2026-12-19
 
 Phiên bản nội bộ — xem commit log.
+
+### Kiểm thử & Tự động hóa (bổ sung 2026-12-20)
+- **Spinner "Đang kiểm tra"** khi rà soát văn bản dài (C#), tự tắt khi xong.
+- Trang **Hệ thống bản C++**: thay checkbox bằng toggle row giống bản C# (label trái, toggle pill phải, hover).
+- **Unit test** `tests/check-tests.ps1`: VietEngineChecks (Telex, VNI, dấu, Backspace, Unicode) và ProofreaderChecks (chính tả, diễn đạt, viết tắt, từ lặp, dấu câu, vùng được bảo vệ).
+- Unit test C++ `next/tests/engine_test.cpp` dựng lại và đạt.
+- **GitHub Actions CI** (`.github/workflows/ci.yml`): chạy unit test, build C# + installer, build C++ MinGW + installer, tải artifact.
