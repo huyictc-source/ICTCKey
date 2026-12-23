@@ -1,11 +1,11 @@
-﻿# ICTC Key 1.1
+﻿# ICTC Key 1.2
 
 ICTC Key là ứng dụng Windows độc lập tích hợp bộ gõ tiếng Việt, tự sửa lỗi chính tả khi đang đánh máy, trợ lý AI, chuyển mã, rà soát văn bản, mẫu văn bản và liên kết ICTC. Toàn bộ mã nguồn và biểu tượng được viết mới bằng C# thuần trên .NET Framework 4.8, không phụ thuộc bộ gõ hay thư viện bên thứ ba.
 
 ## Cài đặt
 
-- **Bộ cài đặt:** chạy `ICTCKey-Setup-1.1.1.exe` (cần Windows 10 1809+ x64 và .NET Framework 4.8).
-- **Bản chạy ngay (Portable):** giải nén `ICTCKey-1.1.1-Portable.zip` và mở `ICTCKey.exe` (giữ `ICTCKey.exe.config` cùng thư mục).
+- **Bộ cài đặt:** chạy `ICTCKey-Setup-1.2.0.exe` (cần Windows 10 1809+ x64 và .NET Framework 4.8).
+- **Bản chạy ngay (Portable):** giải nén `ICTCKey-1.2.0-Portable.zip` và mở `ICTCKey.exe` (giữ `ICTCKey.exe.config` cùng thư mục).
 - Dữ liệu cá nhân lưu tại `%LOCALAPPDATA%\ICTC\ICTCKey` (`settings.json` và `workspace.json`).
 
 ## Tính năng chính
@@ -18,7 +18,7 @@ ICTC Key là ứng dụng Windows độc lập tích hợp bộ gõ tiếng Vi�
 
 ## Biên dịch và đóng gói
 
-Chạy `./build.ps1` để biên dịch ra `dist\ICTCKey.exe` (dùng `csc.exe` có sẵn của .NET Framework 4.8). Thêm `-RegenerateIcon` để tạo lại biểu tượng từ `assets\DrawIcon.cs`. Chạy `./build-setup.ps1` (với Inno Setup) để tạo bộ cài `dist\ICTCKey-Setup-1.1.1.exe`.
+Chạy `./build.ps1` để biên dịch ra `dist\ICTCKey.exe` (dùng `csc.exe` có sẵn của .NET Framework 4.8). Thêm `-RegenerateIcon` để tạo lại biểu tượng từ `assets\DrawIcon.cs`. Chạy `./build-setup.ps1` (với Inno Setup) để tạo bộ cài `dist\ICTCKey-Setup-1.2.0.exe`.
 
 ## Giấy phép
 

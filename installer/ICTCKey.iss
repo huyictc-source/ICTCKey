@@ -1,5 +1,7 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "1.1.1"
+  #ifndef AppVersion
+  #define AppVersion "1.2.0"
+#endif
 #endif
 
 #ifndef AppBuildDir
@@ -30,7 +32,8 @@ OutputBaseFilename=ICTCKey-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=force
+CloseApplicationsFilter=ICTCKey.exe
 RestartApplications=no
 
 [Languages]
@@ -92,6 +95,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 
 [Run]
 Filename: "{app}\ICTCKey.exe"; Description: "Mở ICTC Key"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ICTCKey.exe"; Parameters: "--relaunch"; Flags: nowait skipifnotsilent
 
 [Code]
 function InitializeSetup: Boolean;

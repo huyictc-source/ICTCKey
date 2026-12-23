@@ -134,6 +134,10 @@ namespace ICTCKey
         private TrayFlyout flyout;
         private Panel updateBanner;
         private Label updateBannerLbl;
+        private FlatButton updateActionBtn;
+        private ProgressBar updateProgress;
+        private string downloadedInstallerPath;
+        private bool downloadingUpdate;
         private System.Windows.Forms.Timer updateTimer;
         private bool allowShow = true, quitting, syncing;
         private static Icon vietIcon, englishIcon, offIcon;
@@ -438,19 +442,17 @@ namespace ICTCKey
         private async void StartBackgroundUpdateCheck()
         {
             if (!core.Settings.AutoCheckUpdate) return;
-            DateTime last;
-            if (!String.IsNullOrEmpty(core.Settings.LastUpdateCheck) &&
-                DateTime.TryParse(core.Settings.LastUpdateCheck, null, System.Globalization.DateTimeStyles.RoundtripKind, out last) &&
-                (DateTime.UtcNow - last).TotalHours < 6)
-                return;
-            await System.Threading.Tasks.Task.Delay(4000);
+            await System.Threading.Tasks.Task.Delay(3500);
             if (!IsDisposed) await core.CheckUpdateAsync(true);
         }
 
         private void ShowUpdateBanner()
         {
             if (updateBanner == null || core.AvailableUpdate == null || !core.AvailableUpdate.IsNewer) return;
-            updateBannerLbl.Text = "Đã có phiên bản mới " + core.AvailableUpdate.Tag + " — sẵn sàng nâng cấp";
+            updateBannerLbl.Text = "Đã có phiên bản mới " + core.AvailableUpdate.Tag + " (hiện tại " + Updater.CurrentVersionText + ")";
+            updateActionBtn.Text = downloadedInstallerPath != null
+                ? "Khởi động lại & Cài " + core.AvailableUpdate.Tag
+                : "Tải cập nhật";
             updateBanner.Visible = true;
         }
 
@@ -459,27 +461,79 @@ namespace ICTCKey
             if (info == null) return;
             if (!info.IsNewer)
             {
-                MessageBox.Show(this, "Bạn đang dùng phiên bản mới nhất (ICTC Key " + Updater.CurrentVersion + ").",
+                MessageBox.Show(this, "Bạn đang dùng phiên bản mới nhất (ICTC Key " + Updater.CurrentVersionText + ").",
                     "ICTC Key · Cập nhật", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            string notes = String.IsNullOrWhiteSpace(info.Notes) ? "" : "\n\nThay đổi:\n" +
-                (info.Notes.Length > 400 ? info.Notes.Substring(0, 400) + "…" : info.Notes);
-            string msg = "Đã có phiên bản mới: " + info.Tag + " (hiện tại: " + Updater.CurrentVersion + ")." + notes +
-                "\n\nBạn có muốn tải về và nâng cấp ngay bây giờ không?";
-            if (MessageBox.Show(this, msg, "ICTC Key · Cập nhật", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes)
+            core.AvailableUpdate = info;
+            ShowUpdateBanner();
+            if (downloadedInstallerPath != null && File.Exists(downloadedInstallerPath))
+            {
+                InstallDownloadedUpdate();
                 return;
+            }
+            await StartDownloadUpdateAsync();
+        }
 
+        private async System.Threading.Tasks.Task StartDownloadUpdateAsync()
+        {
+            if (downloadingUpdate || core.AvailableUpdate == null) return;
+            var info = core.AvailableUpdate;
             if (String.IsNullOrEmpty(info.InstallerUrl))
             {
                 Process.Start(new ProcessStartInfo(info.PageUrl) { UseShellExecute = true });
                 return;
             }
-            string installerPath = await Updater.DownloadInstallerAsync(info);
-            Updater.LaunchInstaller(installerPath);
-            quitting = true;
-            if (tray != null) tray.Visible = false;
-            Close();
+            downloadingUpdate = true;
+            updateActionBtn.Enabled = false;
+            updateProgress.Value = 0;
+            updateProgress.Visible = true;
+            updateBannerLbl.Text = "Đang tải " + info.Tag + "… 0%";
+            try
+            {
+                string path = await Updater.DownloadAndVerifyAsync(info, pct =>
+                {
+                    if (!IsDisposed)
+                        BeginInvoke(new Action(() =>
+                        {
+                            updateProgress.Value = Math.Max(0, Math.Min(100, pct));
+                            updateBannerLbl.Text = pct < 100
+                                ? "Đang tải " + info.Tag + "… " + pct + "%"
+                                : "Đang xác thực SHA-512…";
+                        }));
+                });
+                if (IsDisposed) return;
+                downloadedInstallerPath = path;
+                updateProgress.Visible = false;
+                updateBannerLbl.Text = "✓ Đã xác thực SHA-512 cho " + info.Tag + " — sẵn sàng cài đặt";
+                updateActionBtn.Text = "Khởi động lại & Cài " + info.Tag;
+                updateActionBtn.Width = ScalePixels(190);
+                updateActionBtn.Enabled = true;
+            }
+            catch (Exception error)
+            {
+                if (!IsDisposed)
+                {
+                    updateProgress.Visible = false;
+                    updateBannerLbl.Text = "Lỗi tải cập nhật: " + error.Message;
+                    updateActionBtn.Text = "Thử lại";
+                    updateActionBtn.Enabled = true;
+                }
+            }
+            finally { downloadingUpdate = false; }
+        }
+
+        private void InstallDownloadedUpdate()
+        {
+            if (String.IsNullOrEmpty(downloadedInstallerPath) || !File.Exists(downloadedInstallerPath)) return;
+            try
+            {
+                Updater.LaunchSilentUpgrade(downloadedInstallerPath);
+                quitting = true;
+                if (tray != null) tray.Visible = false;
+                Close();
+            }
+            catch (Exception error) { ShowError(error); }
         }
 
         private void RestartEngine()
@@ -665,11 +719,11 @@ namespace ICTCKey
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(44)));
             Controls.Add(root);
 
-            // Thanh thông báo bản mới (chỉ hiện khi phát hiện phiên bản mới hơn trên GitHub).
+            // Thanh thông báo bản mới (ẩn khi đã mới nhất; hiện khi phát hiện bản mới + thanh tiến trình % + SHA-512).
             updateBanner = new Panel
             {
-                Dock = DockStyle.Top, Height = ScalePixels(40), Visible = false,
-                Padding = new Padding(ScalePixels(12), ScalePixels(4), ScalePixels(8), ScalePixels(4)),
+                Dock = DockStyle.Top, Height = ScalePixels(44), Visible = false,
+                Padding = new Padding(ScalePixels(12), ScalePixels(5), ScalePixels(8), ScalePixels(5)),
                 Margin = new Padding(0, 0, 0, ScalePixels(8))
             };
             updateBanner.BackColor = Theme.AccentTint;
@@ -677,16 +731,27 @@ namespace ICTCKey
             updateBannerLbl = new Label
             {
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
-                Font = Theme.Font(9.2f, FontStyle.Bold), BackColor = Color.Transparent
+                Font = Theme.Font(9f, FontStyle.Bold), BackColor = Color.Transparent
             };
             Theme.Track(updateBannerLbl, Role.Ink);
-            var updateNowBtn = new FlatButton("Cập nhật ngay", true, "\uE896")
+            updateProgress = new ProgressBar
             {
-                Dock = DockStyle.Right, Width = ScalePixels(136), Margin = Padding.Empty
+                Dock = DockStyle.Bottom, Height = ScalePixels(4), Minimum = 0, Maximum = 100, Visible = false
             };
-            updateNowBtn.Click += async (sender, args) => await HandleUpdateResultAsync(core.AvailableUpdate);
+            updateActionBtn = new FlatButton("Tải cập nhật", true, "\uE896")
+            {
+                Dock = DockStyle.Right, Width = ScalePixels(142), Margin = Padding.Empty
+            };
+            updateActionBtn.Click += async (sender, args) =>
+            {
+                if (downloadedInstallerPath != null && File.Exists(downloadedInstallerPath))
+                    InstallDownloadedUpdate();
+                else
+                    await StartDownloadUpdateAsync();
+            };
             updateBanner.Controls.Add(updateBannerLbl);
-            updateBanner.Controls.Add(updateNowBtn);
+            updateBanner.Controls.Add(updateActionBtn);
+            updateBanner.Controls.Add(updateProgress);
             root.Controls.Add(updateBanner, 0, 0);
 
             // Hàng trên cùng: Thẻ Điều khiển (trái) + Nút Đóng / Thoát / Chủ đề (phải).
@@ -700,16 +765,33 @@ namespace ICTCKey
             var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(ScalePixels(12), 0, 0, 0), Margin = Padding.Empty };
             Theme.Track(actions, Role.Page);
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(37)));
-            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(37)));
-            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(37)));
-            actions.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(36)));
+            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(36)));
+            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(36)));
+            actions.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(36)));
 
-            var closeBtn = new FlatButton("Đóng", true, "\uE73E") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, ScalePixels(6)) };
-            var quitBtn = new FlatButton("Thoát", false, "\uE711") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, ScalePixels(6)) };
+            var closeBtn = new FlatButton("Đóng", true, "\uE73E") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, ScalePixels(4)) };
+            var quitBtn = new FlatButton("Thoát", false, "\uE711") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, ScalePixels(4)) };
+            var checkUpdBtn = new FlatButton("Cập nhật", false, "\uE896") { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, ScalePixels(4)) };
             themeBtn = new FlatButton(Theme.Dark ? "Sáng" : "Tối", false, "\uE708") { Dock = DockStyle.Fill, Margin = Padding.Empty };
             closeBtn.Click += (sender, args) => Close();
             quitBtn.Click += (sender, args) => { quitting = true; if (tray != null) tray.Visible = false; Close(); };
+            checkUpdBtn.Click += async (sender, args) =>
+            {
+                checkUpdBtn.Enabled = false;
+                checkUpdBtn.Text = "Đang tìm…";
+                try
+                {
+                    var info = await core.CheckUpdateAsync(false);
+                    if (info != null && info.IsNewer) ShowUpdateBanner();
+                    else await HandleUpdateResultAsync(info);
+                }
+                catch (Exception error) { ShowError(error); }
+                finally
+                {
+                    if (!IsDisposed) { checkUpdBtn.Text = "Cập nhật"; checkUpdBtn.Enabled = true; }
+                }
+            };
             themeBtn.Click += (sender, args) =>
             {
                 core.Settings.ThemeMode = Theme.Dark ? 1 : 2;
@@ -718,7 +800,8 @@ namespace ICTCKey
             };
             actions.Controls.Add(closeBtn, 0, 0);
             actions.Controls.Add(quitBtn, 0, 1);
-            actions.Controls.Add(themeBtn, 0, 2);
+            actions.Controls.Add(checkUpdBtn, 0, 2);
+            actions.Controls.Add(themeBtn, 0, 3);
             topRow.Controls.Add(actions, 1, 0);
             root.Controls.Add(topRow, 0, 1);
 

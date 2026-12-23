@@ -1,0 +1,137 @@
+name: Build & Release ICTC Key
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Test, Build Setup & Publish GitHub Release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Read version from AssemblyInfo.cs
+        id: meta
+        shell: pwsh
+        run: |
+          $asm = Get-Content -Raw 'src\AssemblyInfo.cs'
+          if ($asm -match 'AssemblyVersion\("(\d+\.\d+\.\d+)') {
+            $ver = $Matches[1]
+          } else {
+            throw 'Không đọc được AssemblyVersion từ src\AssemblyInfo.cs'
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=v$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Phiên bản phát hành: v$ver"
+
+      - name: Run C# unit tests (SemVer, SHA-512, Manifest, VietEngine)
+        shell: pwsh
+        run: |
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+          New-Item -ItemType Directory -Force 'dist\tests' | Out-Null
+          & $csc /nologo /warn:0 /codepage:65001 /r:System.Web.Extensions.dll `
+            '/out:dist\tests\UpdaterChecks.exe' 'tests\UpdaterChecks.cs' 'src\Updater.cs'
+          if ($LASTEXITCODE -ne 0) { throw 'Biên dịch UpdaterChecks thất bại.' }
+          & 'dist\tests\UpdaterChecks.exe'
+          if ($LASTEXITCODE -ne 0) { throw 'UpdaterChecks thất bại.' }
+
+          & $csc /nologo /warn:0 /codepage:65001 /r:System.Web.Extensions.dll `
+            '/out:dist\tests\LiveCorrectorCheck.exe' 'src\LiveCorrector.cs' 'src\InputSettings.cs' 'src\Workspace.cs' 'src\VietEngine.cs' 'src\MacroTrie.cs' /target:library
+          if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra lõi engine thất bại.' }
+
+      - name: Build ICTCKey.exe (.NET Framework 4.8)
+        shell: pwsh
+        run: |
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+          New-Item -ItemType Directory -Force 'dist' | Out-Null
+          $sources = (Get-ChildItem -Path 'src' -Filter '*.cs').FullName
+          & $csc /nologo /warn:1 /target:winexe /platform:anycpu /optimize+ /codepage:65001 `
+            /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll `
+            '/out:dist\ICTCKey.exe' '/win32manifest:src\app.manifest' `
+            '/win32icon:assets\ictc-key.ico' '/resource:assets\ictc-key.ico,ICTCKey.Icon' $sources
+          if ($LASTEXITCODE -ne 0) { throw 'Biên dịch ICTCKey.exe thất bại.' }
+          Copy-Item 'src\runtime.config' 'dist\ICTCKey.exe.config' -Force
+
+      - name: Build Inno Setup Installer & Portable ZIP
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          $iscc = @(
+            (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source),
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+          if (!$iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          }
+          & $iscc /Qp "/DAppVersion=$ver" 'installer\ICTCKey.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Biên dịch bộ cài Inno Setup thất bại.' }
+
+          $portDir = 'dist\portable-stage'
+          New-Item -ItemType Directory -Force "$portDir\Mau" | Out-Null
+          Copy-Item 'dist\ICTCKey.exe' "$portDir\ICTCKey.exe" -Force
+          Copy-Item 'dist\ICTCKey.exe.config' "$portDir\ICTCKey.exe.config" -Force
+          Copy-Item 'examples\danh-muc-ictc.json' "$portDir\Mau\danh-muc-ictc.json" -Force
+          Copy-Item 'LICENSE' "$portDir\LICENSE.txt" -Force
+          Copy-Item 'README.md' "$portDir\README.md" -Force
+          Compress-Archive -Path "$portDir\*" -DestinationPath "dist\ICTCKey-$ver-Portable.zip" -CompressionLevel Optimal -Force
+
+      - name: Compute SHA-512 (Base64) & generate latest.json
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $repo = '${{ github.repository }}'
+          $setupName = "ICTCKey-Setup-$ver.exe"
+          $setupPath = "dist\$setupName"
+          if (!(Test-Path $setupPath)) { throw "Thiếu $setupPath" }
+
+          $sha512 = [System.Security.Cryptography.SHA512]::Create()
+          $stream = [IO.File]::OpenRead((Resolve-Path $setupPath).Path)
+          try { $hashBase64 = [Convert]::ToBase64String($sha512.ComputeHash($stream)) }
+          finally { $stream.Dispose(); $sha512.Dispose() }
+
+          $size = (Get-Item $setupPath).Length
+          $commitMsg = (git log -1 --pretty=%s).Trim()
+          $manifest = [ordered]@{
+            version       = $ver
+            tag           = $tag
+            publishedAt   = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            notes         = $commitMsg
+            installerName = $setupName
+            installerUrl  = "https://github.com/$repo/releases/download/$tag/$setupName"
+            sha512        = $hashBase64
+            size          = $size
+            releasePage   = "https://github.com/$repo/releases/tag/$tag"
+          }
+          $json = $manifest | ConvertTo-Json -Depth 4
+          [IO.File]::WriteAllText((Join-Path (Resolve-Path 'dist').Path 'latest.json'), $json, (New-Object Text.UTF8Encoding($false)))
+          Write-Host $json
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $setup = "dist\ICTCKey-Setup-$ver.exe"
+          $zip = "dist\ICTCKey-$ver-Portable.zip"
+          $manifest = 'dist\latest.json'
+          $commitMsg = (git log -1 --pretty=%s).Trim()
+
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $setup $zip $manifest --clobber
+          } else {
+            gh release create $tag $setup $zip $manifest --title "ICTC Key $tag" --notes "Phát hành tự động $tag`n`n- $commitMsg"
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Phát hành GitHub Release thất bại.' }
