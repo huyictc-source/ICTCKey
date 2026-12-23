@@ -19,6 +19,7 @@ namespace ICTCKey
         private readonly Action restartApp;
         private readonly Action runAsAdmin;
         private readonly Action quitApp;
+        private readonly Action runUpdate;
         private readonly bool isAdmin;
 
         private PillGroup modePills;
@@ -28,7 +29,7 @@ namespace ICTCKey
         private Label methodInfo;
         private Label encodingInfo;
         private QuickTile spellTile, macroTile, smartTile;
-        private FlyoutRow macroRow, clipRow;
+        private FlyoutRow macroRow, clipRow, updateRow;
         private FooterAction adminBtn;
         private IconAction themeBtn;
         private bool syncing;
@@ -49,7 +50,7 @@ namespace ICTCKey
         }
 
         public TrayFlyout(Core core, Action<int, int> openPage, Action openMacros, Action openTest,
-            Action restartApp, Action runAsAdmin, Action quitApp)
+            Action restartApp, Action runAsAdmin, Action quitApp, Action runUpdate = null)
         {
             this.core = core;
             this.openPage = openPage;
@@ -58,6 +59,7 @@ namespace ICTCKey
             this.restartApp = restartApp;
             this.runAsAdmin = runAsAdmin;
             this.quitApp = quitApp;
+            this.runUpdate = runUpdate;
 
             try
             {
@@ -91,6 +93,7 @@ namespace ICTCKey
             core.StateChanged += (sender, args) => Sync();
             core.SettingsReplaced += (sender, args) => Sync();
             core.MacrosChanged += (sender, args) => Sync();
+            core.UpdateFound += (sender, args) => Sync();
 
             KeyDown += (sender, args) => { if (args.KeyCode == Keys.Escape) Hide(); };
             Deactivate += (sender, args) => { if (!suppressDeactivate && Visible) Hide(); };
@@ -288,6 +291,13 @@ namespace ICTCKey
 
             // 6. Danh sách tác vụ nhanh.
             int rowH = Theme.Px(31);
+            updateRow = AddActionRow("\uE896", "Kiểm tra cập nhật...", "", pad, y, w, rowH, () =>
+            {
+                Hide();
+                if (core.AvailableUpdate != null && core.AvailableUpdate.IsNewer && runUpdate != null) runUpdate();
+                else openPage(3, 0);
+            });
+            y += rowH;
             AddActionRow("\uE734", "Trợ lý AI (Sửa, Tóm tắt, Dịch)...", "", pad, y, w, rowH, () => { Hide(); openPage(1, 0); });
             y += rowH;
             clipRow = AddActionRow("\uE77F", "Chuyển mã Clipboard", "Ctrl+Shift+F6", pad, y, w, rowH, () =>
@@ -384,6 +394,13 @@ namespace ICTCKey
             smartTile.Checked = s.SmartSwitch;
             macroRow.Hint = s.Macros.Count + " mục";
             clipRow.Hint = FormatHotkey(s.ConvertMods, s.ConvertKey);
+            if (updateRow != null)
+            {
+                bool hasNew = core.AvailableUpdate != null && core.AvailableUpdate.IsNewer;
+                updateRow.Text = hasNew ? "Đã có bản mới " + core.AvailableUpdate.Tag + " — Cập nhật!" : "Kiểm tra cập nhật...";
+                updateRow.Hint = hasNew ? "Mới" : "";
+                updateRow.AccentHighlight = hasNew;
+            }
             UpdateThemeButton();
             syncing = false;
         }
@@ -547,6 +564,8 @@ namespace ICTCKey
             }
 
             public string Hint { get { return hint; } set { hint = value ?? ""; Invalidate(); } }
+            private bool accentHighlight;
+            public bool AccentHighlight { get { return accentHighlight; } set { if (accentHighlight != value) { accentHighlight = value; Invalidate(); } } }
 
             protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
             protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); base.OnMouseLeave(e); }
@@ -556,17 +575,21 @@ namespace ICTCKey
                 var g = e.Graphics;
                 g.Clear(Theme.Surface);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                if (hot)
+                if (hot || accentHighlight)
                     using (var path = Theme.Round(new Rectangle(0, 1, Width - 1, Height - 3), Theme.Px(6)))
-                    using (var brush = new SolidBrush(Theme.FieldHover)) g.FillPath(brush, path);
+                    using (var brush = new SolidBrush(accentHighlight && !hot ? Theme.AccentTint : Theme.FieldHover)) g.FillPath(brush, path);
+                Color iconFg = accentHighlight ? Theme.Accent : Theme.Muted;
+                Color textFg = accentHighlight ? Theme.Accent : Theme.Ink;
                 using (var iconFont = new Font("Segoe MDL2 Assets", 10f))
-                    TextRenderer.DrawText(g, glyph, iconFont, new Rectangle(Theme.Px(8), 0, Theme.Px(20), Height), Theme.Muted,
+                    TextRenderer.DrawText(g, glyph, iconFont, new Rectangle(Theme.Px(8), 0, Theme.Px(20), Height), iconFg,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 int hintW = hint.Length == 0 ? 0 : Theme.Px(95);
-                TextRenderer.DrawText(g, Text, Theme.Font(9.2f), new Rectangle(Theme.Px(34), 0, Width - Theme.Px(40) - hintW, Height), Theme.Ink,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                using (var font = Theme.Font(9.2f, accentHighlight ? FontStyle.Bold : FontStyle.Regular))
+                    TextRenderer.DrawText(g, Text, font, new Rectangle(Theme.Px(34), 0, Width - Theme.Px(40) - hintW, Height), textFg,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 if (hint.Length > 0)
-                    TextRenderer.DrawText(g, hint, Theme.Font(8.2f), new Rectangle(Width - hintW - Theme.Px(8), 0, hintW, Height), Theme.Muted,
+                    TextRenderer.DrawText(g, hint, Theme.Font(8.2f, accentHighlight ? FontStyle.Bold : FontStyle.Regular),
+                        new Rectangle(Width - hintW - Theme.Px(8), 0, hintW, Height), accentHighlight ? Theme.Accent : Theme.Muted,
                         TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             }
         }

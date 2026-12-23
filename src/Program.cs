@@ -132,8 +132,12 @@ namespace ICTCKey
         private readonly Core core;
         private NotifyIcon tray;
         private TrayFlyout flyout;
+        private Panel updateBanner;
+        private Label updateBannerLbl;
+        private System.Windows.Forms.Timer updateTimer;
         private bool allowShow = true, quitting, syncing;
         private static Icon vietIcon, englishIcon, offIcon;
+        private static Icon vietDotIcon, englishDotIcon, offDotIcon;
         private FlatTabBar tabBar;
         private readonly Control[] pages = new Control[6];
         private Panel pageHost;
@@ -252,14 +256,15 @@ namespace ICTCKey
 
         protected override void Dispose(bool disposing)
         {
+            if (disposing && updateTimer != null) { updateTimer.Dispose(); updateTimer = null; }
             if (disposing && flyout != null) { flyout.Dispose(); flyout = null; }
             if (disposing && tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
             if (disposing) core.Dispose();
             base.Dispose(disposing);
         }
 
-        // Icon khay hệ thống phẳng, vẽ bằng đường nét vector sắc nét (không dùng ClearType/gradient cũ).
-        private static Icon DrawTrayIcon(Color fill, string mode)
+        // Icon khay hệ thống phẳng, vẽ bằng đường nét vector sắc nét (có thể kèm chấm báo cập nhật).
+        private static Icon DrawTrayIcon(Color fill, string mode, bool updateBadge = false)
         {
             int size = Math.Max(32, SystemInformation.SmallIconSize.Width);
             using (var bitmap = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
@@ -318,6 +323,14 @@ namespace ICTCKey
                             }
                         }
                     }
+                    if (updateBadge)
+                    {
+                        // Chấm đỏ nhỏ góc dưới phải báo có phiên bản mới.
+                        using (var ring = new SolidBrush(Color.White))
+                            g.FillEllipse(ring, 19.5f, 19.5f, 11.5f, 11.5f);
+                        using (var badge = new SolidBrush(Color.FromArgb(239, 68, 68)))
+                            g.FillEllipse(badge, 21.0f, 21.0f, 8.5f, 8.5f);
+                    }
                 }
                 return Icon.FromHandle(bitmap.GetHicon());
             }
@@ -355,9 +368,12 @@ namespace ICTCKey
         {
             if (vietIcon == null)
             {
-                vietIcon = DrawTrayIcon(Color.FromArgb(0, 103, 192), "V");
-                englishIcon = DrawTrayIcon(Color.FromArgb(217, 119, 6), "E");
-                offIcon = DrawTrayIcon(Color.FromArgb(122, 130, 145), "Off");
+                vietIcon = DrawTrayIcon(Color.FromArgb(0, 103, 192), "V", false);
+                englishIcon = DrawTrayIcon(Color.FromArgb(217, 119, 6), "E", false);
+                offIcon = DrawTrayIcon(Color.FromArgb(122, 130, 145), "Off", false);
+                vietDotIcon = DrawTrayIcon(Color.FromArgb(0, 103, 192), "V", true);
+                englishDotIcon = DrawTrayIcon(Color.FromArgb(217, 119, 6), "E", true);
+                offDotIcon = DrawTrayIcon(Color.FromArgb(122, 130, 145), "Off", true);
             }
             flyout = new TrayFlyout(core,
                 (page, sub) =>
@@ -370,7 +386,8 @@ namespace ICTCKey
                 () => { using (var d = new TestDialog()) d.ShowDialog(Visible ? (IWin32Window)this : null); },
                 RestartEngine,
                 RunAsAdmin,
-                () => { quitting = true; if (tray != null) tray.Visible = false; Close(); });
+                () => { quitting = true; if (tray != null) tray.Visible = false; Close(); },
+                async () => { ShowWindow(); await HandleUpdateResultAsync(core.AvailableUpdate); });
 
             tray = new NotifyIcon { Visible = true, Icon = vietIcon, Text = "ICTC Key" };
             tray.MouseUp += (sender, args) =>
@@ -383,6 +400,14 @@ namespace ICTCKey
                 else if (args.Button == MouseButtons.Left && core.Hook.Running) core.Hook.Toggle();
             };
             tray.DoubleClick += (sender, args) => { if (flyout.Visible) flyout.Hide(); ShowWindow(); };
+            tray.BalloonTipClicked += async (sender, args) =>
+            {
+                if (core.AvailableUpdate != null && core.AvailableUpdate.IsNewer)
+                {
+                    ShowWindow();
+                    await HandleUpdateResultAsync(core.AvailableUpdate);
+                }
+            };
             core.StateChanged += (sender, args) => RefreshTray();
             core.Hook.ConvertRequested += (sender, args) =>
                 tray.ShowBalloonTip(1500, "ICTC Key", ConvertTab.ConvertClipboard(core) ? "Đã chuyển mã nội dung clipboard." : "Clipboard không có văn bản.", ToolTipIcon.Info);
@@ -394,11 +419,20 @@ namespace ICTCKey
 
             core.UpdateFound += (sender, args) =>
             {
+                RefreshTray();
+                ShowUpdateBanner();
                 if (tray != null && core.AvailableUpdate != null)
-                    tray.ShowBalloonTip(5000, "ICTC Key · Đã có phiên bản mới " + core.AvailableUpdate.Tag,
-                        "Mở Hệ thống → Cập nhật để tải và nâng cấp tự động.", ToolTipIcon.Info);
+                    tray.ShowBalloonTip(6000, "ICTC Key · Đã có phiên bản mới " + core.AvailableUpdate.Tag,
+                        "Bấm vào thông báo này để tải và nâng cấp tự động ngay.", ToolTipIcon.Info);
             };
             StartBackgroundUpdateCheck();
+            // Kiểm tra định kỳ mỗi 6 giờ khi chạy nền lâu ngày.
+            updateTimer = new System.Windows.Forms.Timer { Interval = 6 * 60 * 60 * 1000 };
+            updateTimer.Tick += async (sender, args) =>
+            {
+                if (core.Settings.AutoCheckUpdate && !IsDisposed) await core.CheckUpdateAsync(true);
+            };
+            updateTimer.Start();
         }
 
         private async void StartBackgroundUpdateCheck()
@@ -407,10 +441,17 @@ namespace ICTCKey
             DateTime last;
             if (!String.IsNullOrEmpty(core.Settings.LastUpdateCheck) &&
                 DateTime.TryParse(core.Settings.LastUpdateCheck, null, System.Globalization.DateTimeStyles.RoundtripKind, out last) &&
-                (DateTime.UtcNow - last).TotalHours < 24)
+                (DateTime.UtcNow - last).TotalHours < 6)
                 return;
             await System.Threading.Tasks.Task.Delay(4000);
             if (!IsDisposed) await core.CheckUpdateAsync(true);
+        }
+
+        private void ShowUpdateBanner()
+        {
+            if (updateBanner == null || core.AvailableUpdate == null || !core.AvailableUpdate.IsNewer) return;
+            updateBannerLbl.Text = "Đã có phiên bản mới " + core.AvailableUpdate.Tag + " — sẵn sàng nâng cấp";
+            updateBanner.Visible = true;
         }
 
         internal async System.Threading.Tasks.Task HandleUpdateResultAsync(ReleaseInfo info)
@@ -473,8 +514,11 @@ namespace ICTCKey
         {
             if (tray == null) return;
             bool running = core.Hook.Running, viet = core.Hook.Vietnamese;
-            tray.Icon = !running ? offIcon : viet ? vietIcon : englishIcon;
-            tray.Text = "ICTC Key · " + (!running ? "đang tắt" : viet ? "Tiếng Việt" : "Tiếng Anh");
+            bool hasUpdate = core.AvailableUpdate != null && core.AvailableUpdate.IsNewer;
+            tray.Icon = !running ? (hasUpdate ? offDotIcon : offIcon) :
+                viet ? (hasUpdate ? vietDotIcon : vietIcon) : (hasUpdate ? englishDotIcon : englishIcon);
+            tray.Text = "ICTC Key · " + (!running ? "đang tắt" : viet ? "Tiếng Việt" : "Tiếng Anh") +
+                (hasUpdate ? " · Có bản mới " + core.AvailableUpdate.Tag : "");
         }
 
         private void ShowWindow()
@@ -609,16 +653,41 @@ namespace ICTCKey
         {
             var root = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3,
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4,
                 Padding = new Padding(ScalePixels(16), ScalePixels(14), ScalePixels(16), ScalePixels(12)),
                 Margin = Padding.Empty
             };
             Theme.Track(root, Role.Page);
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(156)));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, ScalePixels(44)));
             Controls.Add(root);
+
+            // Thanh thông báo bản mới (chỉ hiện khi phát hiện phiên bản mới hơn trên GitHub).
+            updateBanner = new Panel
+            {
+                Dock = DockStyle.Top, Height = ScalePixels(40), Visible = false,
+                Padding = new Padding(ScalePixels(12), ScalePixels(4), ScalePixels(8), ScalePixels(4)),
+                Margin = new Padding(0, 0, 0, ScalePixels(8))
+            };
+            updateBanner.BackColor = Theme.AccentTint;
+            Theme.Changed += (sender, args) => updateBanner.BackColor = Theme.AccentTint;
+            updateBannerLbl = new Label
+            {
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+                Font = Theme.Font(9.2f, FontStyle.Bold), BackColor = Color.Transparent
+            };
+            Theme.Track(updateBannerLbl, Role.Ink);
+            var updateNowBtn = new FlatButton("Cập nhật ngay", true, "\uE896")
+            {
+                Dock = DockStyle.Right, Width = ScalePixels(136), Margin = Padding.Empty
+            };
+            updateNowBtn.Click += async (sender, args) => await HandleUpdateResultAsync(core.AvailableUpdate);
+            updateBanner.Controls.Add(updateBannerLbl);
+            updateBanner.Controls.Add(updateNowBtn);
+            root.Controls.Add(updateBanner, 0, 0);
 
             // Hàng trên cùng: Thẻ Điều khiển (trái) + Nút Đóng / Thoát / Chủ đề (phải).
             var topRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 0, 0, ScalePixels(10)) };
@@ -651,7 +720,7 @@ namespace ICTCKey
             actions.Controls.Add(quitBtn, 0, 1);
             actions.Controls.Add(themeBtn, 0, 2);
             topRow.Controls.Add(actions, 1, 0);
-            root.Controls.Add(topRow, 0, 0);
+            root.Controls.Add(topRow, 0, 1);
 
             // Phần giữa: Thanh thẻ ngang + Thẻ nội dung bo góc.
             var mid = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -672,7 +741,7 @@ namespace ICTCKey
             cardHost.Controls.Add(pageHost);
             mid.Controls.Add(cardHost);
             mid.Controls.Add(tabBar);
-            root.Controls.Add(mid, 0, 1);
+            root.Controls.Add(mid, 0, 2);
 
             pages[0] = new BasicTab(core);
             pages[1] = new AiTab(core);
@@ -721,7 +790,7 @@ namespace ICTCKey
                     "ICTC Key", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             footer.Controls.Add(brand, 1, 0);
-            root.Controls.Add(footer, 0, 2);
+            root.Controls.Add(footer, 0, 3);
 
             SelectPage(0);
         }
