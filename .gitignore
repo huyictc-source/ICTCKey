@@ -1,0 +1,9 @@
+﻿dist/
+tools/
+next/
+*.tmp
+*.user
+*.suo
+.vs/
+bin/
+obj/
