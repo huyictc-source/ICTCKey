@@ -1,7 +1,5 @@
 ﻿#ifndef AppVersion
-  #ifndef AppVersion
-  #define AppVersion "1.2.0"
-#endif
+  #define AppVersion "1.2.1"
 #endif
 
 #ifndef AppBuildDir
@@ -25,6 +23,7 @@ PrivilegesRequired=lowest
 MinVersion=10.0.17763
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
+UninstallDisplayName=ICTC Key
 UninstallDisplayIcon={app}\ICTCKey.exe
 SetupIconFile=..\assets\ictc-key.ico
 OutputDir=..\dist
@@ -33,7 +32,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=force
-CloseApplicationsFilter=ICTCKey.exe
+CloseApplicationsFilter=ICTCKey.exe,ICTCKeyCpp.exe
 RestartApplications=no
 
 [Languages]
@@ -98,10 +97,82 @@ Filename: "{app}\ICTCKey.exe"; Description: "Mở ICTC Key"; Flags: nowait posti
 Filename: "{app}\ICTCKey.exe"; Parameters: "--relaunch"; Flags: nowait skipifnotsilent
 
 [Code]
+const
+  UninstallRoot = 'Software\Microsoft\Windows\CurrentVersion\Uninstall';
+  CurrentAppKey = '{E2B7998B-8255-41A8-A7A4-BB0E0A675B72}_is1';
+
+function ExtractExePath(const CmdLine: string): string;
+var
+  S: string;
+  P: Integer;
+begin
+  S := Trim(CmdLine);
+  if S = '' then
+  begin
+    Result := '';
+    Exit;
+  end;
+  if S[1] = '"' then
+  begin
+    Delete(S, 1, 1);
+    P := Pos('"', S);
+    if P > 0 then
+      Result := Copy(S, 1, P - 1)
+    else
+      Result := S;
+  end
+  else
+  begin
+    P := Pos('.exe', Lowercase(S));
+    if P > 0 then
+      Result := Copy(S, 1, P + 3)
+    else
+      Result := S;
+  end;
+end;
+
+procedure UninstallOtherIctcKeyVersions;
+var
+  Names: TArrayOfString;
+  I, ResultCode: Integer;
+  SubKey, DisplayName, UninstallCmd, ExePath: string;
+begin
+  if not RegGetSubkeyNames(HKCU, UninstallRoot, Names) then
+    Exit;
+
+  for I := 0 to GetArrayLength(Names) - 1 do
+  begin
+    if CompareText(Names[I], CurrentAppKey) = 0 then
+      Continue;
+
+    SubKey := UninstallRoot + '\' + Names[I];
+    DisplayName := '';
+    if not RegQueryStringValue(HKCU, SubKey, 'DisplayName', DisplayName) then
+      Continue;
+
+    if Pos('ictc key', Lowercase(Trim(DisplayName))) <> 1 then
+      Continue;
+
+    UninstallCmd := '';
+    if not RegQueryStringValue(HKCU, SubKey, 'UninstallString', UninstallCmd) then
+      RegQueryStringValue(HKCU, SubKey, 'QuietUninstallString', UninstallCmd);
+
+    ExePath := ExtractExePath(UninstallCmd);
+    if (ExePath <> '') and FileExists(ExePath) then
+      Exec(ExePath, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;
+
 function InitializeSetup: Boolean;
 begin
   Result := IsDotNetInstalled(net48, 0);
   if not Result then
     SuppressibleMsgBox('Cần cài .NET Framework 4.8 hoặc mới hơn trước khi cài ICTC Key.',
       mbCriticalError, MB_OK, IDOK);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    UninstallOtherIctcKeyVersions;
 end;
