@@ -294,7 +294,7 @@ namespace ICTCKey
             updateRow = AddActionRow("\uE896", "Kiểm tra cập nhật...", "", pad, y, w, rowH, () =>
             {
                 Hide();
-                if (core.AvailableUpdate != null && core.AvailableUpdate.IsNewer && runUpdate != null) runUpdate();
+                if (runUpdate != null) runUpdate();
                 else openPage(3, 0);
             });
             y += rowH;

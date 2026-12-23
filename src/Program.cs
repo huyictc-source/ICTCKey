@@ -132,6 +132,7 @@ namespace ICTCKey
         private readonly Core core;
         private NotifyIcon tray;
         private TrayFlyout flyout;
+        private UpdatePopup updatePopup;
         private Panel updateBanner;
         private Label updateBannerLbl;
         private FlatButton updateActionBtn;
@@ -261,6 +262,7 @@ namespace ICTCKey
         protected override void Dispose(bool disposing)
         {
             if (disposing && updateTimer != null) { updateTimer.Dispose(); updateTimer = null; }
+            if (disposing && updatePopup != null) { updatePopup.Dispose(); updatePopup = null; }
             if (disposing && flyout != null) { flyout.Dispose(); flyout = null; }
             if (disposing && tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
             if (disposing) core.Dispose();
@@ -391,7 +393,17 @@ namespace ICTCKey
                 RestartEngine,
                 RunAsAdmin,
                 () => { quitting = true; if (tray != null) tray.Visible = false; Close(); },
-                async () => { ShowWindow(); await HandleUpdateResultAsync(core.AvailableUpdate); });
+                async () =>
+                {
+                    try
+                    {
+                        var info = (core.AvailableUpdate != null && core.AvailableUpdate.IsNewer)
+                            ? core.AvailableUpdate
+                            : await core.CheckUpdateAsync(false);
+                        await HandleUpdateResultAsync(info);
+                    }
+                    catch (Exception error) { ShowError(error); }
+                });
 
             tray = new NotifyIcon { Visible = true, Icon = vietIcon, Text = "ICTC Key" };
             tray.MouseUp += (sender, args) =>
@@ -404,13 +416,10 @@ namespace ICTCKey
                 else if (args.Button == MouseButtons.Left && core.Hook.Running) core.Hook.Toggle();
             };
             tray.DoubleClick += (sender, args) => { if (flyout.Visible) flyout.Hide(); ShowWindow(); };
-            tray.BalloonTipClicked += async (sender, args) =>
+            tray.BalloonTipClicked += (sender, args) =>
             {
                 if (core.AvailableUpdate != null && core.AvailableUpdate.IsNewer)
-                {
-                    ShowWindow();
-                    await HandleUpdateResultAsync(core.AvailableUpdate);
-                }
+                    ShowUpdatePopup(core.AvailableUpdate);
             };
             core.StateChanged += (sender, args) => RefreshTray();
             core.Hook.ConvertRequested += (sender, args) =>
@@ -425,9 +434,7 @@ namespace ICTCKey
             {
                 RefreshTray();
                 ShowUpdateBanner();
-                if (tray != null && core.AvailableUpdate != null)
-                    tray.ShowBalloonTip(6000, "ICTC Key · Đã có phiên bản mới " + core.AvailableUpdate.Tag,
-                        "Bấm vào thông báo này để tải và nâng cấp tự động ngay.", ToolTipIcon.Info);
+                ShowUpdatePopup(core.AvailableUpdate);
             };
             StartBackgroundUpdateCheck();
             // Kiểm tra định kỳ mỗi 6 giờ khi chạy nền lâu ngày.
@@ -456,23 +463,32 @@ namespace ICTCKey
             updateBanner.Visible = true;
         }
 
-        internal async System.Threading.Tasks.Task HandleUpdateResultAsync(ReleaseInfo info)
+        private void ShowUpdatePopup(ReleaseInfo info)
         {
-            if (info == null) return;
+            if (info == null || !info.IsNewer || IsDisposed) return;
+            if (updatePopup == null || updatePopup.IsDisposed)
+                updatePopup = new UpdatePopup(path =>
+                {
+                    downloadedInstallerPath = path;
+                    InstallDownloadedUpdate();
+                });
+            updatePopup.ShowRelease(info, downloadedInstallerPath);
+        }
+
+        internal System.Threading.Tasks.Task HandleUpdateResultAsync(ReleaseInfo info)
+        {
+            if (info == null) return System.Threading.Tasks.Task.CompletedTask;
             if (!info.IsNewer)
             {
-                MessageBox.Show(this, "Bạn đang dùng phiên bản mới nhất (ICTC Key " + Updater.CurrentVersionText + ").",
+                MessageBox.Show(Visible ? (IWin32Window)this : null,
+                    "Bạn đang dùng phiên bản mới nhất (ICTC Key " + Updater.CurrentVersionText + ").",
                     "ICTC Key · Cập nhật", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
+                return System.Threading.Tasks.Task.CompletedTask;
             }
             core.AvailableUpdate = info;
             ShowUpdateBanner();
-            if (downloadedInstallerPath != null && File.Exists(downloadedInstallerPath))
-            {
-                InstallDownloadedUpdate();
-                return;
-            }
-            await StartDownloadUpdateAsync();
+            ShowUpdatePopup(info);
+            return System.Threading.Tasks.Task.CompletedTask;
         }
 
         private async System.Threading.Tasks.Task StartDownloadUpdateAsync()
@@ -481,7 +497,7 @@ namespace ICTCKey
             var info = core.AvailableUpdate;
             if (String.IsNullOrEmpty(info.InstallerUrl))
             {
-                Process.Start(new ProcessStartInfo(info.PageUrl) { UseShellExecute = true });
+                updateBannerLbl.Text = "Manifest cập nhật chưa có tệp cài đặt (.exe).";
                 return;
             }
             downloadingUpdate = true;
@@ -783,8 +799,7 @@ namespace ICTCKey
                 try
                 {
                     var info = await core.CheckUpdateAsync(false);
-                    if (info != null && info.IsNewer) ShowUpdateBanner();
-                    else await HandleUpdateResultAsync(info);
+                    await HandleUpdateResultAsync(info);
                 }
                 catch (Exception error) { ShowError(error); }
                 finally
